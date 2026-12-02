@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Clock } from "lucide-react";
 import type { MemoryRecord } from "../types/memory";
 import { STATUS_COLORS } from "./MemoryGraph";
@@ -32,6 +32,22 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   onChangeAsOf,
   onSelectMemory,
 }) => {
+  const trackContainerRef = useRef<HTMLDivElement | null>(null);
+  const [trackWidth, setTrackWidth] = useState(520);
+
+  useEffect(() => {
+    const el = trackContainerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentRect.width > 0) {
+          setTrackWidth(entry.contentRect.width);
+        }
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const { minTs, maxTs, groups, ticks } = useMemo(() => {
     const validMems = memories.filter((m) => m.status !== "REJECTED");
     if (validMems.length === 0) {
@@ -170,7 +186,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       )}
 
       {/* Interval Bars */}
-      <div className="max-h-56 space-y-2.5 overflow-y-auto pr-1">
+      <div ref={trackContainerRef} className="max-h-56 space-y-2.5 overflow-y-auto pr-1">
         {groups.length === 0 ? (
           <div className="py-5 text-center text-xs text-ink-muted">
             Timeline intervals appear here after ingesting memories.
@@ -188,31 +204,44 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 {items.map((m) => {
                   const s = new Date(m.valid_from).getTime();
                   const e = m.valid_to ? new Date(m.valid_to).getTime() : maxTs;
-                  const leftPct = Math.max(0, ((s - minTs) / span) * 100);
-                  const widthPct = Math.max(4, ((e - s) / span) * 100);
+                  const rawLeftPx = Math.max(0, ((s - minTs) / span) * trackWidth);
+                  const rawWidthPx = ((e - s) / span) * trackWidth;
+                  const barPx = Math.max(48, rawWidthPx);
+                  const leftPx = Math.max(0, Math.min(rawLeftPx, trackWidth - barPx));
+
+                  const maxChars = Math.floor((barPx - 14) / 6.2);
+                  const barLabel =
+                    maxChars < 3
+                      ? ""
+                      : m.value.length <= maxChars
+                      ? m.value
+                      : `${m.value.slice(0, maxChars - 1)}…`;
+
                   const displayStatus =
                     m.needs_revalidation && m.status === "CURRENT"
                       ? "NEEDS_REVALIDATION"
                       : m.status;
                   const bg = STATUS_COLORS[displayStatus] || "#8A8F98";
                   const fg = barTextColor(displayStatus);
+                  const rangeStr = `${m.valid_from.slice(0, 10)} → ${
+                    m.valid_to ? m.valid_to.slice(0, 10) : "now"
+                  }`;
                   return (
                     <button
                       key={m.id}
                       type="button"
                       onClick={() => onSelectMemory(m.id)}
-                      title={`${m.value} (${m.valid_from.slice(0, 10)} -> ${
-                        m.valid_to ? m.valid_to.slice(0, 10) : "now"
-                      }) [${displayStatus}]`}
+                      title={`${m.value} (${rangeStr}) [${displayStatus}]`}
                       style={{
-                        left: `${leftPct}%`,
-                        width: `${Math.min(100 - leftPct, Math.max(7.5, widthPct))}%`,
+                        left: `${leftPx}px`,
+                        width: `${barPx}px`,
+                        minWidth: "48px",
                         backgroundColor: bg,
                         color: fg,
                       }}
-                      className="absolute top-1 bottom-1 z-10 flex items-center justify-center truncate rounded-full px-1.5 font-mono text-[10px] font-semibold transition hover:brightness-95 focus:outline-none focus:ring-2 focus:ring-accent/50"
+                      className="absolute top-1 bottom-1 z-10 flex items-center justify-center overflow-hidden whitespace-nowrap rounded-full px-1.5 font-mono text-[10px] font-semibold transition hover:brightness-95 focus:outline-none focus:ring-2 focus:ring-accent/50"
                     >
-                      {m.value}
+                      {barLabel}
                     </button>
                   );
                 })}

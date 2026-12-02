@@ -193,6 +193,40 @@ def _extract_ask_intent(
     }
 
 
+def _format_context_kv(ctx: dict[str, str]) -> str:
+    return ", ".join(f"{k}={v}" for k, v in ctx.items())
+
+
+def _format_natural_answer(mem: MemoryRecord, time_phrase: Optional[str]) -> str:
+    is_past = bool(time_phrase)
+    attr = mem.attribute.lower()
+    if attr == "host":
+        verb = "ran on" if is_past else "currently runs on"
+        predicate = f"{verb} {mem.value}"
+    elif attr.startswith("required_") and attr.endswith("_version"):
+        tech = attr.removeprefix("required_").removesuffix("_version").capitalize()
+        verb = "required" if is_past else "currently requires"
+        predicate = f"{verb} {tech} {mem.value}"
+    elif attr.endswith("_version"):
+        tech = attr.removesuffix("_version").capitalize()
+        verb = "used" if is_past else "currently uses"
+        predicate = f"{verb} {tech} {mem.value}"
+    else:
+        readable_attr = attr.replace("_", " ")
+        verb = "was" if is_past else "currently is"
+        predicate = f"{readable_attr} {verb} {mem.value}"
+
+    ctx_phrase = ""
+    if mem.context:
+        if set(mem.context.keys()) == {"env"}:
+            ctx_phrase = f" in {mem.context['env']} ({_format_context_kv(mem.context)})"
+        else:
+            ctx_phrase = f" ({_format_context_kv(mem.context)})"
+
+    time_suffix = f" as of {time_phrase}" if time_phrase else ""
+    return f"{mem.subject} {predicate}{ctx_phrase}{time_suffix}."
+
+
 def ask_memory(db: Database, config: EngineConfig, req: AskRequest) -> AskResponse:
     """Answer natural-language questions against temporal & context-aware memory."""
     ref_dt = (
@@ -278,11 +312,10 @@ def ask_memory(db: Database, config: EngineConfig, req: AskRequest) -> AskRespon
 
     top = results[0]
     eff_conf = top.effective_confidence if top.effective_confidence is not None else top.confidence
-    ctx_label = f" (context {top.context})" if top.context else ""
-    time_label = f" as of {intent['time_phrase']}" if intent.get("time_phrase") else " currently"
-    answer = f"{top.subject} {top.attribute}{ctx_label}{time_label} is {top.value}."
+    ctx_label = f", {_format_context_kv(top.context)}" if top.context else ""
+    answer = _format_natural_answer(top, intent.get("time_phrase"))
     explanation = (
-        f"Matched memory {top.id} ({top.status.value}, valid_from={top.valid_from.date().isoformat()}"
+        f"Matched memory {top.id} ({top.status.value}{ctx_label}, valid_from={top.valid_from.date().isoformat()}"
         + (f", valid_to={top.valid_to.date().isoformat()}" if top.valid_to else "")
         + f") with {len(top.provenance)} supporting source(s) and effective confidence {eff_conf:.2f}."
     )

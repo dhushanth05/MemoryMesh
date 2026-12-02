@@ -107,12 +107,24 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
 
     type SimNode = GraphNode & { x?: number; y?: number; vx?: number; vy?: number };
     let simNodes: SimNode[] = [];
+    const maxRadiusFromCenter = 200;
     const clusterAndCenterForce = (alpha: number) => {
       const centroids = new Map<string, { x: number; y: number; count: number }>();
       for (const n of simNodes) {
         if (typeof n.x !== "number" || typeof n.y !== "number") continue;
-        n.vx = (n.vx || 0) - n.x * 0.055 * alpha;
-        n.vy = (n.vy || 0) - n.y * 0.055 * alpha;
+        // Weak center pull so disconnected clusters (Auth Service, staging) stay near main graph
+        n.vx = (n.vx || 0) - n.x * 0.12 * alpha;
+        n.vy = (n.vy || 0) - n.y * 0.12 * alpha;
+
+        // Cap radial distance from center so nothing drifts to the canvas edges
+        const distFromCenter = Math.hypot(n.x, n.y);
+        if (distFromCenter > maxRadiusFromCenter) {
+          const clampScale = maxRadiusFromCenter / distFromCenter;
+          n.x *= clampScale;
+          n.y *= clampScale;
+          n.vx = (n.vx || 0) * 0.5;
+          n.vy = (n.vy || 0) * 0.5;
+        }
 
         const subj = (n.subject || "source").toLowerCase();
         const entry = centroids.get(subj) || { x: 0, y: 0, count: 0 };

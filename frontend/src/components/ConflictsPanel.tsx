@@ -55,6 +55,19 @@ export const ConflictsPanel: React.FC<ConflictsPanelProps> = ({
                 ? memMap.get(c.existing_memory_id)
                 : undefined;
               const mNew = c.new_memory_id ? memMap.get(c.new_memory_id) : undefined;
+              const scores = (c.scores || {}) as Record<string, unknown>;
+              const oldEff =
+                typeof scores.existing_effective_confidence === "number"
+                  ? scores.existing_effective_confidence
+                  : mOld
+                  ? mOld.effective_confidence ?? mOld.confidence
+                  : 0;
+              const newEff =
+                typeof scores.new_effective_confidence === "number"
+                  ? scores.new_effective_confidence
+                  : mNew
+                  ? mNew.effective_confidence ?? mNew.confidence
+                  : 0;
               return (
                 <div
                   key={c.id}
@@ -71,7 +84,7 @@ export const ConflictsPanel: React.FC<ConflictsPanelProps> = ({
                           {mOld.subject}: {mOld.value}
                         </div>
                         <div className="font-mono text-[11px] text-ink-muted">
-                          eff={(mOld.effective_confidence ?? mOld.confidence).toFixed(2)}
+                          eff={oldEff.toFixed(2)}
                         </div>
                         <button
                           type="button"
@@ -91,7 +104,7 @@ export const ConflictsPanel: React.FC<ConflictsPanelProps> = ({
                           {mNew.subject}: {mNew.value}
                         </div>
                         <div className="font-mono text-[11px] text-ink-muted">
-                          eff={(mNew.effective_confidence ?? mNew.confidence).toFixed(2)}
+                          eff={newEff.toFixed(2)}
                         </div>
                         <button
                           type="button"
