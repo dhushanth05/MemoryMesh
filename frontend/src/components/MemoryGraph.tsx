@@ -14,21 +14,33 @@ interface MemoryGraphProps {
 }
 
 export const STATUS_COLORS: Record<string, string> = {
-  CURRENT: "#22c55e",
-  HISTORICAL: "#64748b",
-  REJECTED: "#ef4444",
-  DISPUTED: "#f97316",
-  PENDING_REVIEW: "#f97316",
-  NEEDS_REVALIDATION: "#eab308",
-  SOURCE: "#38bdf8",
+  CURRENT: "#2F7D4F",
+  HISTORICAL: "#8A8F98",
+  REJECTED: "#B42318",
+  DISPUTED: "#C77700",
+  PENDING_REVIEW: "#C77700",
+  NEEDS_REVALIDATION: "#A68A00",
+  SOURCE: "#475569",
 };
 
 const EDGE_COLORS: Record<string, string> = {
-  supersedes: "#a855f7",
-  depends_on: "#06b6d4",
-  conflicts_with: "#f97316",
-  supported_by: "#475569",
+  supersedes: "#C2410C",
+  depends_on: "#475569",
+  conflicts_with: "#B42318",
+  supported_by: "#8A8F98",
 };
+
+function shortNodeLabel(node: GraphNode): string {
+  if (node.node_type === "source") return node.label;
+  const attr = node.attribute || "fact";
+  const val = node.value || "";
+  const ctxEntries = Object.entries(node.context || {});
+  const ctxSuffix =
+    ctxEntries.length > 0 && ctxEntries.some(([, v]) => v !== "prod")
+      ? ` [${ctxEntries.map(([, v]) => v).join(",")}]`
+      : "";
+  return `${attr} = ${val}${ctxSuffix}`;
+}
 
 export const MemoryGraph: React.FC<MemoryGraphProps> = ({
   graph,
@@ -41,7 +53,7 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fgRef = useRef<ForceGraphMethods | undefined>(undefined);
-  const [dims, setDims] = useState({ width: 680, height: 420 });
+  const [dims, setDims] = useState({ width: 680, height: 520 });
   const [pulseTick, setPulseTick] = useState(0);
 
   useEffect(() => {
@@ -50,7 +62,7 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const w = Math.max(320, Math.floor(entry.contentRect.width));
-        const h = Math.max(340, Math.floor(entry.contentRect.height));
+        const h = Math.max(460, Math.floor(entry.contentRect.height));
         setDims({ width: w, height: h });
       }
     });
@@ -58,7 +70,6 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  // Subtle animation loop while highlighted nodes exist so state changes visually pulse
   useEffect(() => {
     if (highlightedNodeIds.length === 0) return;
     const id = window.setInterval(() => {
@@ -79,70 +90,158 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
     [graph]
   );
 
-  // Configure generous repulsion & link distance so labels never crowd
+  // Cluster same-subject nodes gently, prevent overlaps, and stop isolated nodes drifting
   useEffect(() => {
     const fg = fgRef.current;
     if (!fg) return;
+
     const charge = fg.d3Force("charge") as
       | { strength?: (s: number) => void }
       | undefined;
-    if (charge?.strength) charge.strength(-420);
+    if (charge?.strength) charge.strength(-310);
+
     const link = fg.d3Force("link") as
       | { distance?: (d: number) => void }
       | undefined;
-    if (link?.distance) link.distance(115);
-    fg.d3ReheatSimulation?.();
-  }, [graphData.nodes.length]);
+    if (link?.distance) link.distance(95);
 
-  // Auto-focus on the node that just changed, or fit all when many nodes load
-  useEffect(() => {
-    if (!fgRef.current) return;
-    const timer = window.setTimeout(() => {
-      if (focusNodeId && graphData.nodes.length <= 6) {
-        const target = graphData.nodes.find((n) => n.id === focusNodeId) as
-          | (GraphNode & { x?: number; y?: number })
-          | undefined;
-        if (target && typeof target.x === "number" && typeof target.y === "number") {
-          fgRef.current?.centerAt(target.x, target.y, 500);
-          fgRef.current?.zoom(1.35, 500);
-          return;
+    type SimNode = GraphNode & { x?: number; y?: number; vx?: number; vy?: number };
+    let simNodes: SimNode[] = [];
+    const clusterAndCenterForce = (alpha: number) => {
+      const centroids = new Map<string, { x: number; y: number; count: number }>();
+      for (const n of simNodes) {
+        if (typeof n.x !== "number" || typeof n.y !== "number") continue;
+        n.vx = (n.vx || 0) - n.x * 0.055 * alpha;
+        n.vy = (n.vy || 0) - n.y * 0.055 * alpha;
+
+        const subj = (n.subject || "source").toLowerCase();
+        const entry = centroids.get(subj) || { x: 0, y: 0, count: 0 };
+        entry.x += n.x;
+        entry.y += n.y;
+        entry.count += 1;
+        centroids.set(subj, entry);
+      }
+      // Gentle subject grouping
+      for (const n of simNodes) {
+        if (typeof n.x !== "number" || typeof n.y !== "number") continue;
+        const subj = (n.subject || "source").toLowerCase();
+        const c = centroids.get(subj);
+        if (c && c.count > 1) {
+          const cx = c.x / c.count;
+          const cy = c.y / c.count;
+          n.vx = (n.vx || 0) + (cx - n.x) * 0.11 * alpha;
+          n.vy = (n.vy || 0) + (cy - n.y) * 0.11 * alpha;
         }
       }
-      if (graphData.nodes.length > 0) {
-        fgRef.current?.zoomToFit(450, 80);
+      // Elliptical label-spacing repulsion (wider horizontally to keep text labels apart)
+      const minRx = 115;
+      const minRy = 58;
+      for (let i = 0; i < simNodes.length; i++) {
+        const a = simNodes[i];
+        if (typeof a.x !== "number" || typeof a.y !== "number") continue;
+        for (let j = i + 1; j < simNodes.length; j++) {
+          const b = simNodes[j];
+          if (typeof b.x !== "number" || typeof b.y !== "number") continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const nx = dx / minRx;
+          const ny = dy / minRy;
+          const ellipDist = Math.hypot(nx, ny) || 0.01;
+          if (ellipDist < 1.0) {
+            const push = (1.0 - ellipDist) * 3.0 * alpha;
+            const ux = dx / (Math.hypot(dx, dy) || 1);
+            const uy = dy / (Math.hypot(dx, dy) || 1);
+            a.vx = (a.vx || 0) - ux * push;
+            a.vy = (a.vy || 0) - uy * push;
+            b.vx = (b.vx || 0) + ux * push;
+            b.vy = (b.vy || 0) + uy * push;
+          }
+        }
       }
-    }, 550);
-    return () => window.clearTimeout(timer);
-  }, [focusNodeId, graphData]);
+    };
+    (clusterAndCenterForce as unknown as { initialize: (n: SimNode[]) => void }).initialize = (
+      nodes: SimNode[]
+    ) => {
+      simNodes = nodes;
+    };
+
+    fg.d3Force("subjectCluster", clusterAndCenterForce as unknown as never);
+    fg.d3ReheatSimulation?.();
+  }, [graphData]);
+
+  const fitGraphCleanly = useCallback(() => {
+    const fg = fgRef.current;
+    if (!fg || graphData.nodes.length === 0) return;
+    if (graphData.nodes.length === 1) {
+      const n = graphData.nodes[0] as GraphNode & { x?: number; y?: number };
+      fg.centerAt(n.x || 0, n.y || 0, 350);
+      fg.zoom(1.15, 350);
+      return;
+    }
+    fg.zoomToFit(350, 95);
+    window.setTimeout(() => {
+      const currZoom = fg.zoom();
+      if (typeof currZoom === "number" && currZoom > 1.3) {
+        fg.zoom(1.3, 200);
+      }
+    }, 370);
+  }, [graphData.nodes]);
+
+  // zoomToFit with generous padding after load and after each ingest
+  useEffect(() => {
+    if (graphData.nodes.length === 0) return;
+    const t1 = window.setTimeout(fitGraphCleanly, 350);
+    const t2 = window.setTimeout(fitGraphCleanly, 850);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [fitGraphCleanly, focusNodeId]);
+
+  const drawBackgroundGrid = useCallback(
+    (ctx: CanvasRenderingContext2D, globalScale: number) => {
+      const step = 28;
+      const halfW = (dims.width / globalScale) * 2;
+      const halfH = (dims.height / globalScale) * 2;
+      ctx.fillStyle = "rgba(31, 36, 48, 0.12)";
+      const dotR = Math.max(0.7, 1.0 / globalScale);
+      for (let x = -halfW; x <= halfW; x += step) {
+        for (let y = -halfH; y <= halfH; y += step) {
+          ctx.fillRect(x - dotR / 2, y - dotR / 2, dotR, dotR);
+        }
+      }
+    },
+    [dims.width, dims.height]
+  );
 
   const drawNode = useCallback(
     (nodeObj: object, ctx: CanvasRenderingContext2D, globalScale: number) => {
       const node = nodeObj as GraphNode & { x: number; y: number };
       const isSource = node.node_type === "source";
-      const color = STATUS_COLORS[node.display_status] || "#94a3b8";
+      const color = STATUS_COLORS[node.display_status] || "#8A8F98";
       const isSelected = node.id === selectedNodeId;
       const isHighlighted = highlightedNodeIds.includes(node.id);
-      const radius = isSource ? 6 : 9;
+      const radius = (isSource ? 6.5 : 9.5) / globalScale;
 
-      // Animated halo for recently changed nodes
       if (isHighlighted) {
         const phase = (pulseTick % 30) / 30;
-        const haloR = radius + 4 + phase * 8;
+        const haloR = radius + (4 + phase * 7) / globalScale;
         ctx.beginPath();
         ctx.arc(node.x, node.y, haloR, 0, 2 * Math.PI);
-        ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - phase) * 0.85})`;
-        ctx.lineWidth = 2 / globalScale;
+        ctx.strokeStyle = `rgba(194, 65, 12, ${(1 - phase) * 0.8})`;
+        ctx.lineWidth = 2.2 / globalScale;
         ctx.stroke();
       }
 
       if (isSelected) {
         ctx.beginPath();
-        ctx.arc(node.x, node.y, radius + 3.5, 0, 2 * Math.PI);
-        ctx.strokeStyle = "#f8fafc";
-        ctx.lineWidth = 2 / globalScale;
+        ctx.arc(node.x, node.y, radius + 4 / globalScale, 0, 2 * Math.PI);
+        ctx.strokeStyle = "#C2410C";
+        ctx.lineWidth = 2.2 / globalScale;
         ctx.stroke();
       }
 
+      // Filled circle with 2px white ring
       ctx.beginPath();
       if (isSource) {
         ctx.rect(node.x - radius, node.y - radius, radius * 2, radius * 2);
@@ -151,30 +250,24 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
       }
       ctx.fillStyle = color;
       ctx.fill();
-      ctx.strokeStyle = "#0f172a";
-      ctx.lineWidth = 1.5 / globalScale;
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 2 / globalScale;
       ctx.stroke();
 
-      // Label
-      const fontSize = Math.max(3.5, 10.5 / Math.sqrt(globalScale));
+      // Short label ("attribute = value") rendered at true 12px screen size with paper halo
+      const fontSize = 12 / globalScale;
       ctx.font = `600 ${fontSize}px Inter, system-ui, sans-serif`;
-      const text = node.label;
-      const textWidth = ctx.measureText(text).width;
-      const padX = 3 / globalScale;
-      const padY = 1.5 / globalScale;
-      const labelY = node.y + radius + fontSize + 2;
+      const text = shortNodeLabel(node);
+      const labelY = node.y + radius + 14 / globalScale;
 
-      ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
-      ctx.fillRect(
-        node.x - textWidth / 2 - padX,
-        labelY - fontSize + padY,
-        textWidth + padX * 2,
-        fontSize + padY * 2
-      );
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
-      ctx.fillStyle = node.display_status === "REJECTED" ? "#fca5a5" : "#e2e8f0";
-      ctx.fillText(text, node.x, labelY + padY * 2);
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#F6F1E7";
+      ctx.lineWidth = 4 / globalScale;
+      ctx.strokeText(text, node.x, labelY);
+      ctx.fillStyle = node.display_status === "REJECTED" ? "#991B1B" : "#1F2430";
+      ctx.fillText(text, node.x, labelY);
     },
     [selectedNodeId, highlightedNodeIds, pulseTick]
   );
@@ -195,31 +288,32 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
       }
       const midX = (link.source.x + link.target.x) / 2;
       const midY = (link.source.y + link.target.y) / 2;
-      const fontSize = Math.max(3, 8.5 / Math.sqrt(globalScale));
+      const fontSize = 10 / globalScale;
       ctx.font = `500 ${fontSize}px Inter, system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const label = link.type === "conflicts_with" ? "conflict" : link.type;
-      const w = ctx.measureText(label).width;
-      ctx.fillStyle = "rgba(2, 6, 23, 0.78)";
-      ctx.fillRect(midX - w / 2 - 2, midY - fontSize / 2 - 1, w + 4, fontSize + 2);
-      ctx.fillStyle = EDGE_COLORS[link.type] || "#94a3b8";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#F6F1E7";
+      ctx.lineWidth = 3.5 / globalScale;
+      ctx.strokeText(label, midX, midY);
+      ctx.fillStyle = EDGE_COLORS[link.type] || "#6B6F7A";
       ctx.fillText(label, midX, midY);
     },
     []
   );
 
   return (
-    <div className="relative flex h-[430px] flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-950 shadow-lg">
+    <div className="paper-card relative flex h-[58vh] min-h-[520px] flex-col overflow-hidden">
       {/* Top Toolbar */}
-      <div className="flex items-center justify-between border-b border-slate-800/80 bg-slate-900/70 px-3.5 py-2">
-        <div className="flex items-center gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
-            Memory Knowledge Graph
+      <div className="flex items-center justify-between border-b border-rule bg-surface px-5 py-3">
+        <div className="flex items-center gap-3">
+          <h2 className="font-serif text-base font-semibold text-ink">
+            Memory knowledge graph
           </h2>
           {graph.as_of && (
-            <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-300">
-              Time-Travel: {graph.as_of.slice(0, 10)}
+            <span className="rounded-full border border-accent/40 bg-accent-ink px-2.5 py-0.5 font-mono text-[11px] font-medium text-accent">
+              As of {graph.as_of.slice(0, 10)}
             </span>
           )}
         </div>
@@ -227,38 +321,38 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
           <button
             type="button"
             onClick={onToggleSources}
-            className={`flex items-center gap-1 rounded border px-2 py-1 text-[11px] transition ${
+            className={`flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-accent/40 ${
               includeSources
-                ? "border-sky-500/50 bg-sky-500/15 text-sky-300"
-                : "border-slate-700 bg-slate-800 text-slate-400 hover:text-slate-200"
+                ? "border-accent bg-accent text-accent-ink"
+                : "border-ink/25 bg-surface text-ink hover:bg-surface-2"
             }`}
           >
-            <Eye className="h-3 w-3" />
+            <Eye className="h-3.5 w-3.5" />
             Sources
           </button>
           <button
             type="button"
-            onClick={() => fgRef.current?.zoomToFit(450, 80)}
-            className="flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-700"
+            onClick={fitGraphCleanly}
+            className="flex items-center gap-1 rounded-md border border-ink/25 bg-surface px-2.5 py-1 text-xs font-medium text-ink transition hover:bg-surface-2 focus:outline-none focus:ring-2 focus:ring-accent/40"
           >
-            <Maximize2 className="h-3 w-3" />
+            <Maximize2 className="h-3.5 w-3.5" />
             Fit
           </button>
         </div>
       </div>
 
-      {/* Fixed Color Legend */}
-      <div className="pointer-events-none absolute left-3 top-12 z-10 flex flex-wrap gap-1.5 rounded-lg border border-slate-800/90 bg-slate-900/90 px-2.5 py-1.5 text-[10px] backdrop-blur">
+      {/* Fixed Status Color Legend */}
+      <div className="pointer-events-none absolute left-4 top-14 z-10 flex flex-wrap gap-3 rounded-lg border border-rule bg-surface/95 px-3 py-1.5 text-[11px] text-ink shadow-sm">
         {[
-          ["CURRENT", "#22c55e"],
-          ["HISTORICAL", "#64748b"],
-          ["REJECTED", "#ef4444"],
-          ["DISPUTED", "#f97316"],
-          ["NEEDS_REVALIDATION", "#eab308"],
+          ["Current", "#2F7D4F"],
+          ["Historical", "#8A8F98"],
+          ["Rejected", "#B42318"],
+          ["Disputed", "#C77700"],
+          ["Needs Revalidation", "#A68A00"],
         ].map(([label, hex]) => (
-          <span key={label} className="flex items-center gap-1 text-slate-300">
+          <span key={label} className="flex items-center gap-1.5 font-medium">
             <span
-              className="inline-block h-2.5 w-2.5 rounded-full"
+              className="inline-block h-2.5 w-2.5 rounded-full border border-white shadow-sm"
               style={{ backgroundColor: hex }}
             />
             {label}
@@ -267,17 +361,17 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
       </div>
 
       {/* Edge Legend */}
-      <div className="pointer-events-none absolute bottom-2.5 left-3 z-10 flex gap-3 rounded-lg border border-slate-800/90 bg-slate-900/90 px-2.5 py-1 text-[10px] backdrop-blur">
-        <span className="text-purple-400">--&gt; supersedes</span>
-        <span className="text-cyan-400">--&gt; depends_on</span>
-        <span className="text-orange-400">--&gt; conflict</span>
+      <div className="pointer-events-none absolute bottom-3 left-4 z-10 flex gap-3.5 rounded-lg border border-rule bg-surface/95 px-3 py-1.5 text-[11px] font-medium shadow-sm">
+        <span style={{ color: "#C2410C" }}>&rarr; supersedes</span>
+        <span style={{ color: "#475569" }}>&rarr; depends_on</span>
+        <span style={{ color: "#B42318" }}>--- conflict</span>
       </div>
 
       {/* Force Graph Canvas */}
-      <div ref={containerRef} className="flex-1 w-full">
+      <div ref={containerRef} className="w-full flex-1 bg-paper">
         {graphData.nodes.length === 0 ? (
-          <div className="flex h-full items-center justify-center text-xs text-slate-500">
-            No memories stored yet. Click "Load Demo" or "Step Through Demo" to begin.
+          <div className="flex h-full items-center justify-center text-xs text-ink-muted">
+            Archive is empty. Click &ldquo;Load Demo&rdquo; or &ldquo;Step Through Demo&rdquo; to populate the ledger.
           </div>
         ) : (
           <ForceGraph2D
@@ -285,27 +379,43 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
             width={dims.width}
             height={dims.height}
             graphData={graphData}
-            backgroundColor="#020617"
-            nodeRelSize={7}
+            backgroundColor="#F6F1E7"
+            onRenderFramePre={drawBackgroundGrid}
+            nodeRelSize={10}
+            nodeLabel={(nodeObj) => {
+              const n = nodeObj as GraphNode;
+              if (n.node_type === "source") return n.label;
+              const ctx = Object.entries(n.context || {})
+                .map(([k, v]) => `${k}=${v}`)
+                .join(", ");
+              const eff =
+                typeof n.effective_confidence === "number"
+                  ? n.effective_confidence.toFixed(2)
+                  : "—";
+              return `<div style="background:#FFFDF8;color:#1F2430;border:1px solid #D9D0BE;border-radius:8px;padding:8px 10px;font-family:Inter,sans-serif;font-size:12px;max-width:260px;">
+                <div style="font-weight:700;">${n.subject || ""} · ${n.attribute || ""} = ${n.value || ""}</div>
+                <div style="color:#6B6F7A;margin-top:2px;">"${n.raw_text || ""}"</div>
+                <div style="margin-top:4px;font-family:'JetBrains Mono',monospace;font-size:11px;">Status: ${n.display_status} · eff=${eff}${ctx ? ` · ${ctx}` : ""}</div>
+              </div>`;
+            }}
             nodeCanvasObject={drawNode}
             nodePointerAreaPaint={(nodeObj, color, ctx) => {
               const node = nodeObj as { x: number; y: number };
               ctx.fillStyle = color;
               ctx.beginPath();
-              ctx.arc(node.x, node.y, 12, 0, 2 * Math.PI);
+              ctx.arc(node.x, node.y, 14, 0, 2 * Math.PI);
               ctx.fill();
             }}
-            linkColor={(l) => EDGE_COLORS[(l as GraphEdge).type] || "#475569"}
-            linkWidth={(l) => ((l as GraphEdge).type === "conflicts_with" ? 2.2 : 1.6)}
+            linkColor={(l) => EDGE_COLORS[(l as GraphEdge).type] || "#6B6F7A"}
+            linkWidth={(l) => ((l as GraphEdge).type === "conflicts_with" ? 2.2 : 1.7)}
             linkLineDash={(l) =>
-              (l as GraphEdge).type === "supersedes" ||
-              (l as GraphEdge).type === "conflicts_with"
-                ? [5, 3]
-                : null
+              (l as GraphEdge).type === "conflicts_with" ? [5, 4] : null
             }
-            linkDirectionalArrowLength={5}
-            linkDirectionalArrowRelPos={0.85}
-            linkCurvature={0.12}
+            linkDirectionalArrowLength={(l) =>
+              (l as GraphEdge).type === "conflicts_with" ? 0 : 6
+            }
+            linkDirectionalArrowRelPos={0.84}
+            linkCurvature={0.14}
             linkCanvasObjectMode={() => "after"}
             linkCanvasObject={drawLinkLabel}
             onNodeClick={(nodeObj) => {
@@ -314,7 +424,10 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
                 onSelectNode(n.id);
               }
             }}
-            cooldownTicks={80}
+            minZoom={0.45}
+            maxZoom={1.55}
+            onEngineStop={fitGraphCleanly}
+            cooldownTicks={90}
           />
         )}
       </div>

@@ -36,17 +36,17 @@ export const AskBox: React.FC<AskBoxProps> = ({ onAsk, onSelectMemory }) => {
   };
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3.5 shadow-lg">
-      <div className="mb-2 flex items-center justify-between">
-        <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
-          <MessageSquareCode className="h-3.5 w-3.5 text-sky-400" />
-          Ask Memory
+    <div className="paper-card p-5">
+      <div className="mb-4 flex items-baseline justify-between border-b border-rule pb-2.5">
+        <h2 className="flex items-center gap-2 font-serif text-base font-semibold text-ink">
+          <MessageSquareCode className="h-4 w-4 text-accent" />
+          Ask memory
         </h2>
-        <span className="text-[10px] text-slate-500">Context & Time-aware</span>
+        <span className="text-xs text-ink-muted">Context &amp; Time-aware</span>
       </div>
 
       {/* Quick Demo Prompts */}
-      <div className="mb-2 flex flex-wrap gap-1">
+      <div className="mb-3 flex flex-wrap gap-1.5">
         {SAMPLE_QUESTIONS.map((q) => (
           <button
             key={q}
@@ -55,7 +55,7 @@ export const AskBox: React.FC<AskBoxProps> = ({ onAsk, onSelectMemory }) => {
               setQuestion(q);
               void runQuestion(q);
             }}
-            className="rounded border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[10px] text-slate-300 transition hover:border-sky-500/50 hover:text-sky-300"
+            className="rounded-md border border-rule bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-ink transition hover:border-accent hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
           >
             {q}
           </button>
@@ -68,12 +68,12 @@ export const AskBox: React.FC<AskBoxProps> = ({ onAsk, onSelectMemory }) => {
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="Ask about current, historical, or staging state..."
-          className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+          className="flex-1 rounded-md border border-rule bg-surface-2 px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
         />
         <button
           type="submit"
           disabled={loading}
-          className="flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+          className="flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink transition hover:bg-[#9A3412] focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-50"
         >
           <Search className="h-3.5 w-3.5" />
           Ask
@@ -81,26 +81,24 @@ export const AskBox: React.FC<AskBoxProps> = ({ onAsk, onSelectMemory }) => {
       </form>
 
       {response && (
-        <div className="mt-2.5 rounded-lg border border-slate-800 bg-slate-950/80 p-2.5 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-emerald-300">
-              {response.answer}
-            </span>
-            <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-sky-300">
+        <div className="mt-3 rounded-lg border border-rule bg-surface-2/60 p-3 text-xs">
+          <div className="flex items-start justify-between gap-2">
+            <span className="font-semibold text-ink">{response.answer}</span>
+            <span className="shrink-0 rounded-full border border-rule bg-surface px-2 py-0.5 font-mono text-[11px] font-medium text-status-current">
               conf: {response.confidence.toFixed(2)}
             </span>
           </div>
-          <p className="mt-1 text-[11px] text-slate-400">
+          <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">
             {response.explanation}
           </p>
           {response.memories_used.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
               {response.memories_used.map((m) => (
                 <button
                   key={m.id}
                   type="button"
                   onClick={() => onSelectMemory(m.id)}
-                  className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] text-sky-300 hover:bg-sky-500/20"
+                  className="rounded-md border border-ink/25 bg-surface px-2 py-1 font-mono text-[11px] text-ink transition hover:border-accent hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
                 >
                   {m.id}: {m.subject} ({m.value})
                 </button>

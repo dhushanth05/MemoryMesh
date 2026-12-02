@@ -18,17 +18,30 @@ const PRESET_DATES = [
   { label: "Live (Now)", value: null },
 ];
 
+// Guarantee WCAG AA contrast for text inside solid status bars
+function barTextColor(displayStatus: string): string {
+  if (displayStatus === "CURRENT" || displayStatus === "REJECTED") {
+    return "#FFFFFF";
+  }
+  return "#1F2430";
+}
+
 export const TimelineView: React.FC<TimelineViewProps> = ({
   memories,
   asOfDate,
   onChangeAsOf,
   onSelectMemory,
 }) => {
-  const { minTs, maxTs, groups } = useMemo(() => {
+  const { minTs, maxTs, groups, ticks } = useMemo(() => {
     const validMems = memories.filter((m) => m.status !== "REJECTED");
     if (validMems.length === 0) {
       const now = Date.now();
-      return { minTs: now - 86400000 * 30, maxTs: now, groups: [] };
+      return {
+        minTs: now - 86400000 * 30,
+        maxTs: now,
+        groups: [],
+        ticks: [] as Array<{ pct: number; label: string }>,
+      };
     }
     const starts = validMems.map((m) => new Date(m.valid_from).getTime());
     const ends = validMems.map((m) =>
@@ -36,6 +49,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     );
     const minT = Math.min(...starts);
     const maxT = Math.max(...ends, ...starts) + 86400000 * 5;
+    const totalSpan = Math.max(1, maxT - minT);
 
     const map = new Map<string, MemoryRecord[]>();
     for (const m of validMems) {
@@ -52,19 +66,36 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         (a, b) => new Date(a.valid_from).getTime() - new Date(b.valid_from).getTime()
       );
     }
-    return { minTs: minT, maxTs: maxT, groups: Array.from(map.entries()) };
+
+    const tickMarks = [0, 0.25, 0.5, 0.75, 1].map((frac) => {
+      const t = minT + totalSpan * frac;
+      return {
+        pct: frac * 100,
+        label: new Date(t).toISOString().slice(0, 7),
+      };
+    });
+
+    return {
+      minTs: minT,
+      maxTs: maxT,
+      groups: Array.from(map.entries()),
+      ticks: tickMarks,
+    };
   }, [memories]);
 
   const span = Math.max(1, maxTs - minTs);
   const currentSliderTs = asOfDate ? new Date(asOfDate).getTime() : maxTs;
-  const cursorPct = Math.max(0, Math.min(100, ((currentSliderTs - minTs) / span) * 100));
+  const cursorPct = Math.max(
+    0,
+    Math.min(100, ((currentSliderTs - minTs) / span) * 100)
+  );
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3.5 shadow-lg">
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
-          <Clock className="h-3.5 w-3.5 text-amber-400" />
-          Temporal Validity & Time-Travel
+    <div className="paper-card p-5">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-rule pb-2.5">
+        <h2 className="flex items-center gap-2 font-serif text-base font-semibold text-ink">
+          <Clock className="h-4 w-4 text-accent" />
+          Temporal validity &amp; time-travel
         </h2>
         <div className="flex flex-wrap items-center gap-1.5">
           {PRESET_DATES.map((p) => {
@@ -74,10 +105,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 key={p.label}
                 type="button"
                 onClick={() => onChangeAsOf(p.value)}
-                className={`rounded px-2 py-0.5 text-[10px] font-medium transition ${
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition focus:outline-none focus:ring-2 focus:ring-accent/40 ${
                   active
-                    ? "bg-amber-500 text-slate-950"
-                    : "border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700"
+                    ? "bg-accent text-accent-ink"
+                    : "border border-ink/25 bg-surface text-ink hover:bg-surface-2"
                 }`}
               >
                 {p.label}
@@ -87,49 +118,73 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         </div>
       </div>
 
-      {/* Time-Travel Slider */}
-      <div className="mb-3 flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2">
-        <span className="text-[11px] font-medium text-slate-400">As-of:</span>
+      {/* Time-Travel Slider (0..1000 normalized so thumb aligns cleanly across dynamic date bounds) */}
+      <div className="mb-4 flex items-center gap-3 rounded-md border border-rule bg-surface-2 px-3 py-2">
+        <span className="text-xs font-medium text-ink-muted">As of:</span>
         <input
           type="range"
-          min={minTs}
-          max={maxTs}
-          value={Math.max(minTs, Math.min(maxTs, currentSliderTs))}
+          min={0}
+          max={1000}
+          step={1}
+          value={asOfDate ? Math.round(cursorPct * 10) : 1000}
           onChange={(e) => {
-            const ts = Number(e.target.value);
-            if (ts >= maxTs - 86400000) {
+            const frac = Number(e.target.value) / 1000;
+            if (frac >= 0.99) {
               onChangeAsOf(null);
             } else {
+              const ts = minTs + span * frac;
               onChangeAsOf(new Date(ts).toISOString());
             }
           }}
-          className="h-1.5 flex-1 cursor-pointer accent-amber-400"
+          className="h-1.5 flex-1 cursor-pointer accent-[#C2410C]"
         />
-        <span className="w-28 text-right font-mono text-[11px] text-amber-300">
+        <span className="w-28 text-right font-mono text-xs font-semibold text-accent">
           {asOfDate ? asOfDate.slice(0, 10) : "LIVE (NOW)"}
         </span>
       </div>
 
+      {/* Date Axis Ticks */}
+      {ticks.length > 0 && (
+        <div className="relative mb-2 h-5 border-b border-rule">
+          {ticks.map((tk, i) => (
+            <div
+              key={`${tk.label}_${i}`}
+              className="absolute top-0 flex flex-col items-center whitespace-nowrap"
+              style={{
+                left: `${tk.pct}%`,
+                transform:
+                  i === 0
+                    ? "translateX(0%)"
+                    : i === ticks.length - 1
+                    ? "translateX(-100%)"
+                    : "translateX(-50%)",
+              }}
+            >
+              <span className="whitespace-nowrap font-mono text-[10px] text-ink-muted">
+                {tk.label}
+              </span>
+              <span className="mt-0.5 h-1.5 w-px bg-rule" />
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Interval Bars */}
-      <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+      <div className="max-h-56 space-y-2.5 overflow-y-auto pr-1">
         {groups.length === 0 ? (
-          <div className="py-4 text-center text-xs text-slate-500">
+          <div className="py-5 text-center text-xs text-ink-muted">
             Timeline intervals appear here after ingesting memories.
           </div>
         ) : (
           groups.map(([groupLabel, items]) => (
             <div key={groupLabel} className="space-y-1">
-              <div className="text-[11px] font-medium text-slate-300">
-                {groupLabel}
-              </div>
-              <div className="relative h-7 w-full overflow-hidden rounded-md border border-slate-800 bg-slate-950">
-                {/* Vertical time-travel marker */}
-                {asOfDate && (
-                  <div
-                    className="pointer-events-none absolute top-0 bottom-0 z-20 w-0.5 bg-amber-400 shadow-[0_0_6px_#fbbf24]"
-                    style={{ left: `${cursorPct}%` }}
-                  />
-                )}
+              <div className="text-xs font-medium text-ink">{groupLabel}</div>
+              <div className="relative h-7 w-full overflow-hidden rounded-full border border-rule bg-surface-2">
+                {/* Vertical current / as-of accent marker */}
+                <div
+                  className="pointer-events-none absolute top-0 bottom-0 z-20 w-0.5 bg-accent"
+                  style={{ left: `${cursorPct}%` }}
+                />
                 {items.map((m) => {
                   const s = new Date(m.valid_from).getTime();
                   const e = m.valid_to ? new Date(m.valid_to).getTime() : maxTs;
@@ -139,7 +194,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     m.needs_revalidation && m.status === "CURRENT"
                       ? "NEEDS_REVALIDATION"
                       : m.status;
-                  const bg = STATUS_COLORS[displayStatus] || "#64748b";
+                  const bg = STATUS_COLORS[displayStatus] || "#8A8F98";
+                  const fg = barTextColor(displayStatus);
                   return (
                     <button
                       key={m.id}
@@ -150,11 +206,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       }) [${displayStatus}]`}
                       style={{
                         left: `${leftPct}%`,
-                        width: `${Math.min(100 - leftPct, widthPct)}%`,
-                        backgroundColor: `${bg}33`,
-                        borderColor: bg,
+                        width: `${Math.min(100 - leftPct, Math.max(7.5, widthPct))}%`,
+                        backgroundColor: bg,
+                        color: fg,
                       }}
-                      className="absolute top-1 bottom-1 z-10 flex items-center truncate rounded border px-1.5 text-[10px] font-semibold text-slate-100 transition hover:brightness-125"
+                      className="absolute top-1 bottom-1 z-10 flex items-center justify-center truncate rounded-full px-1.5 font-mono text-[10px] font-semibold transition hover:brightness-95 focus:outline-none focus:ring-2 focus:ring-accent/50"
                     >
                       {m.value}
                     </button>

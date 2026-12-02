@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { BrainCircuit, Cpu, Sparkles } from "lucide-react";
+import { Cpu, Sparkles } from "lucide-react";
 import { api } from "./api/client";
 import { AskBox } from "./components/AskBox";
 import { ConflictsPanel } from "./components/ConflictsPanel";
@@ -46,7 +46,10 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const refreshAll = useCallback(
-    async (targetAsOf: string | null = asOfDate, withSources = includeSources) => {
+    async (
+      targetAsOf: string | null = asOfDate,
+      withSources = includeSources
+    ) => {
       const [h, s, m, c, g] = await Promise.all([
         api.health(),
         api.listSources(),
@@ -66,10 +69,15 @@ export default function App() {
   useEffect(() => {
     void (async () => {
       try {
-        const [steps] = await Promise.all([api.getDemoSteps(), refreshAll(null, false)]);
+        const [steps] = await Promise.all([
+          api.getDemoSteps(),
+          refreshAll(null, false),
+        ]);
         setDemoSteps(steps);
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : "Failed to connect to backend");
+        setErrorMsg(
+          err instanceof Error ? err.message : "Failed to connect to backend"
+        );
       }
     })();
   }, []);
@@ -258,7 +266,9 @@ export default function App() {
   };
 
   const currentCount = memories.filter((m) => m.status === "CURRENT").length;
-  const historicalCount = memories.filter((m) => m.status === "HISTORICAL").length;
+  const historicalCount = memories.filter(
+    (m) => m.status === "HISTORICAL"
+  ).length;
   const disputedCount = memories.filter((m) => m.status === "DISPUTED").length;
   const revalCount = memories.filter(
     (m) => m.needs_revalidation && m.status === "CURRENT"
@@ -266,79 +276,123 @@ export default function App() {
   const rejectedCount = memories.filter((m) => m.status === "REJECTED").length;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      {/* Header */}
-      <header className="border-b border-slate-800 bg-slate-900/90 px-4 py-2.5 backdrop-blur">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600/20 text-indigo-400 border border-indigo-500/30">
-              <BrainCircuit className="h-5 w-5" />
-            </div>
+    <div className="min-h-screen bg-paper text-ink">
+      {/* Editorial Archive Header */}
+      <header className="border-b border-rule bg-surface px-6 py-3.5">
+        <div className="mx-auto flex max-w-[1640px] flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            {/* Simple Two-Linked-Nodes SVG Mark */}
+            <svg
+              width="34"
+              height="34"
+              viewBox="0 0 36 36"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+              className="shrink-0"
+            >
+              <rect
+                x="1"
+                y="1"
+                width="34"
+                height="34"
+                rx="8"
+                fill="#EFE8DA"
+                stroke="#D9D0BE"
+              />
+              <line
+                x1="12"
+                y1="23"
+                x2="24"
+                y2="13"
+                stroke="#1F2430"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <circle
+                cx="12"
+                cy="23"
+                r="4.5"
+                fill="#2F7D4F"
+                stroke="#FFFDF8"
+                strokeWidth="1.5"
+              />
+              <circle
+                cx="24"
+                cy="13"
+                r="4.5"
+                fill="#C2410C"
+                stroke="#FFFDF8"
+                strokeWidth="1.5"
+              />
+            </svg>
+
             <div>
-              <h1 className="text-sm font-bold tracking-tight text-slate-100">
-                MemoryMesh
-              </h1>
-              <p className="text-[11px] text-slate-400">
-                Conflict-Aware Long-Term AI Memory
+              <div className="flex items-center gap-3">
+                <h1 className="font-serif text-xl font-bold tracking-tight text-ink">
+                  MemoryMesh
+                </h1>
+                {health && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-surface-2 px-2.5 py-0.5 text-[11px] font-medium text-ink">
+                    {health.llm_extractor_enabled ? (
+                      <>
+                        <Sparkles className="h-3 w-3 text-accent" />
+                        LLM-assisted (Gemini)
+                      </>
+                    ) : (
+                      <>
+                        <Cpu className="h-3 w-3 text-status-current" />
+                        Deterministic Engine (No API Key)
+                      </>
+                    )}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-ink-muted">
+                A living archive of facts, temporal lineage, and conflict resolution
               </p>
             </div>
-
-            {health && (
-              <span
-                className={`ml-2 flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-medium ${
-                  health.llm_extractor_enabled
-                    ? "border-purple-500/40 bg-purple-500/15 text-purple-300"
-                    : "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                }`}
-              >
-                {health.llm_extractor_enabled ? (
-                  <>
-                    <Sparkles className="h-3 w-3" />
-                    LLM-assisted (Gemini)
-                  </>
-                ) : (
-                  <>
-                    <Cpu className="h-3 w-3" />
-                    Deterministic Engine (No API Key)
-                  </>
-                )}
-              </span>
-            )}
           </div>
 
-          {/* Live Status Counters */}
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
-              CURRENT: <b>{currentCount}</b>
-            </span>
-            <span className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-slate-300">
-              HISTORICAL: <b>{historicalCount}</b>
-            </span>
-            <span className="rounded-md border border-orange-500/30 bg-orange-500/10 px-2 py-0.5 text-orange-300">
-              DISPUTED: <b>{disputedCount}</b>
-            </span>
-            <span className="rounded-md border border-yellow-500/30 bg-yellow-500/10 px-2 py-0.5 text-yellow-300">
-              REVALIDATION: <b>{revalCount}</b>
-            </span>
-            <span className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-rose-300">
-              REJECTED: <b>{rejectedCount}</b>
-            </span>
+          {/* Stat Chips with Colored Dots */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {[
+              { label: "Current", count: currentCount, dot: "#2F7D4F" },
+              { label: "Historical", count: historicalCount, dot: "#8A8F98" },
+              { label: "Disputed", count: disputedCount, dot: "#C77700" },
+              { label: "Revalidation", count: revalCount, dot: "#A68A00" },
+              { label: "Rejected", count: rejectedCount, dot: "#B42318" },
+            ].map((stat) => (
+              <span
+                key={stat.label}
+                className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-surface-2/60 px-3 py-1 text-ink"
+              >
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: stat.dot }}
+                />
+                <span className="text-ink-muted">{stat.label}</span>
+                <span className="font-mono font-semibold text-ink">
+                  {stat.count}
+                </span>
+              </span>
+            ))}
           </div>
         </div>
       </header>
 
       {errorMsg && (
-        <div className="mx-auto mt-2 max-w-[1600px] px-4">
-          <div className="rounded-lg border border-rose-500/40 bg-rose-950/60 px-3 py-2 text-xs text-rose-200">
+        <div className="mx-auto mt-4 max-w-[1640px] px-6">
+          <div className="rounded-lg border border-status-rejected/40 bg-[#FEF2F2] px-4 py-2.5 text-xs font-medium text-status-rejected">
             {errorMsg}
           </div>
         </div>
       )}
 
-      {/* Main 3-Column Workbench */}
-      <main className="mx-auto grid max-w-[1600px] grid-cols-1 gap-3.5 p-3.5 lg:grid-cols-12">
+      {/* Main 3-Column Editorial Workbench */}
+      <main className="mx-auto grid max-w-[1640px] grid-cols-1 gap-5 p-5 lg:grid-cols-12">
         {/* Left Column: Ingest & Sources */}
-        <section className="space-y-3.5 lg:col-span-3">
+        <section className="space-y-5 lg:col-span-3">
           <IngestPanel
             sources={sources}
             memories={memories}
@@ -354,7 +408,7 @@ export default function App() {
         </section>
 
         {/* Center Column: Graph & Timeline */}
-        <section className="space-y-3.5 lg:col-span-5">
+        <section className="space-y-5 lg:col-span-5">
           <MemoryGraph
             graph={graph}
             selectedNodeId={selectedMemoryId}
@@ -373,7 +427,7 @@ export default function App() {
         </section>
 
         {/* Right Column: Decision Feed, Conflicts, Ask */}
-        <section className="space-y-3.5 lg:col-span-4">
+        <section className="space-y-5 lg:col-span-4">
           <DecisionFeed items={feed} onSelectMemory={handleSelectMemory} />
           <ConflictsPanel
             conflicts={conflicts}

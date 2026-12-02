@@ -19,16 +19,16 @@ interface DecisionFeedProps {
   onSelectMemory: (id: string) => void;
 }
 
-const BADGE_STYLES: Record<string, string> = {
-  REPLACE: "bg-purple-500/20 text-purple-300 border-purple-500/40",
-  MODIFY: "bg-cyan-500/20 text-cyan-300 border-cyan-500/40",
-  COEXIST: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
-  REINFORCE: "bg-teal-500/20 text-teal-300 border-teal-500/40",
-  REJECT: "bg-rose-500/20 text-rose-300 border-rose-500/40",
-  DISPUTED: "bg-orange-500/20 text-orange-300 border-orange-500/40",
-  CREATE: "bg-sky-500/20 text-sky-300 border-sky-500/40",
-  HISTORICAL_INSERT: "bg-slate-500/20 text-slate-300 border-slate-500/40",
-  RESOLVED: "bg-green-500/20 text-green-300 border-green-500/40",
+const DECISION_COLORS: Record<string, string> = {
+  REPLACE: "#1D4ED8",
+  MODIFY: "#7C3AED",
+  COEXIST: "#0F766E",
+  REINFORCE: "#2F7D4F",
+  REJECT: "#B42318",
+  DISPUTED: "#C77700",
+  CREATE: "#475569",
+  HISTORICAL_INSERT: "#8A8F98",
+  RESOLVED: "#2F7D4F",
 };
 
 export const DecisionFeed: React.FC<DecisionFeedProps> = ({
@@ -36,80 +36,94 @@ export const DecisionFeed: React.FC<DecisionFeedProps> = ({
   onSelectMemory,
 }) => {
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3.5 shadow-lg">
-      <div className="mb-2.5 flex items-center justify-between">
-        <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
-          <Activity className="h-3.5 w-3.5 text-emerald-400" />
-          Decision Feed
+    <div className="paper-card p-5">
+      <div className="mb-4 flex items-baseline justify-between border-b border-rule pb-2.5">
+        <h2 className="flex items-center gap-2 font-serif text-base font-semibold text-ink">
+          <Activity className="h-4 w-4 text-accent" />
+          Decision feed
         </h2>
-        <span className="text-[10px] text-slate-500">{items.length} events</span>
+        <span className="font-mono text-xs text-ink-muted">
+          {items.length} entries
+        </span>
       </div>
 
-      <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+      <div className="max-h-80 divide-y divide-rule overflow-y-auto pr-1">
         {items.length === 0 ? (
-          <div className="py-6 text-center text-xs text-slate-500">
-            Ingest facts or run the demo to see deterministic decision logs.
+          <div className="py-6 text-center text-xs text-ink-muted">
+            Ingest facts or run the demo to record ledger decisions.
           </div>
         ) : (
           items.map((item, idx) => {
-            const badgeStyle =
-              BADGE_STYLES[item.decision] ||
-              BADGE_STYLES[item.ui_category] ||
-              "bg-slate-800 text-slate-300 border-slate-700";
-            const scoreEntries = Object.entries(item.scores || {}).slice(0, 4);
+            const colorHex =
+              DECISION_COLORS[item.decision] ||
+              DECISION_COLORS[item.ui_category] ||
+              "#475569";
+            const scoreEntries = Object.entries(item.scores || {}).slice(0, 3);
+            const badgeText =
+              item.decision === "REINFORCE" ? "REINFORCE" : item.decision;
+
             return (
               <div
                 key={item.id}
-                className={`rounded-lg border border-slate-800 bg-slate-950/80 p-2.5 text-xs ${
-                  idx === 0 ? "animate-change-flash border-sky-500/40" : ""
+                style={{ borderLeftColor: colorHex }}
+                className={`border-l-4 bg-surface py-3 pl-3 pr-2 text-xs ${
+                  idx === 0 ? "ledger-flash" : ""
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                    <span
-                      className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-bold tracking-wide ${badgeStyle}`}
-                    >
-                      {item.decision === "REINFORCE"
-                        ? "COEXIST / REINFORCE"
-                        : item.decision}
-                    </span>
-                    {item.label && (
-                      <span className="truncate text-[11px] font-medium text-slate-300">
-                        {item.label}
-                      </span>
-                    )}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-medium text-ink">
+                      {item.label || "Memory Decision"}
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-2 font-mono text-[11px] text-ink-muted">
+                      <span>{item.timestamp.slice(11, 19)}</span>
+                      {item.affected_memory_ids[0] && (
+                        <>
+                          <span>&middot;</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSelectMemory(item.affected_memory_ids[0])
+                            }
+                            className="text-accent hover:underline focus:outline-none focus:ring-1 focus:ring-accent"
+                          >
+                            {item.affected_memory_ids[0]}
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  {item.affected_memory_ids[0] && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectMemory(item.affected_memory_ids[0])}
-                      className="shrink-0 font-mono text-[10px] text-sky-400 hover:underline"
-                    >
-                      {item.affected_memory_ids[0]}
-                    </button>
-                  )}
+                  <span
+                    style={{ backgroundColor: colorHex }}
+                    className="shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold tracking-wide text-white"
+                  >
+                    {badgeText}
+                  </span>
                 </div>
 
-                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-300">
+                <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
                   {item.reason}
                 </p>
 
-                {item.flagged_dependents && item.flagged_dependents.length > 0 && (
-                  <div className="mt-1.5 rounded border border-yellow-500/30 bg-yellow-500/10 px-2 py-1 text-[10px] text-yellow-300">
-                    Flagged {item.flagged_dependents.length} dependent(s) for
-                    re-validation:{" "}
-                    {item.flagged_dependents
-                      .map((d) => `${d.subject} (${d.value})`)
-                      .join(", ")}
-                  </div>
-                )}
+                {item.flagged_dependents &&
+                  item.flagged_dependents.length > 0 && (
+                    <div className="mt-2 rounded-md border border-[#A68A00]/40 bg-[#FEFCE8] px-2.5 py-1.5 text-[11px] text-ink">
+                      Flagged {item.flagged_dependents.length} dependent(s) for
+                      re-validation:{" "}
+                      <span className="font-medium">
+                        {item.flagged_dependents
+                          .map((d) => `${d.subject} (${d.value})`)
+                          .join(", ")}
+                      </span>
+                    </div>
+                  )}
 
                 {scoreEntries.length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap gap-1">
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                     {scoreEntries.map(([k, v]) => (
                       <span
                         key={k}
-                        className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-400"
+                        className="rounded border border-rule bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-ink"
                       >
                         {k}: {typeof v === "number" ? v.toFixed(2) : String(v)}
                       </span>

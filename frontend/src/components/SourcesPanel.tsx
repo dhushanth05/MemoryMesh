@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ShieldCheck, Check } from "lucide-react";
+import { Check, ShieldCheck } from "lucide-react";
 import type { Source } from "../types/memory";
 
 interface SourcesPanelProps {
@@ -7,12 +7,12 @@ interface SourcesPanelProps {
   onUpdateTrust: (sourceId: string, trust: number) => Promise<void>;
 }
 
-const SOURCE_TYPE_COLORS: Record<string, string> = {
-  system_log: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  human_admin: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-  document: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-  user_chat: "bg-purple-500/15 text-purple-300 border-purple-500/30",
-  rumor: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+const SOURCE_TYPE_LABELS: Record<string, string> = {
+  system_log: "System Log",
+  human_admin: "Human Admin",
+  document: "Document",
+  user_chat: "User Chat",
+  rumor: "Rumor",
 };
 
 export const SourcesPanel: React.FC<SourcesPanelProps> = ({
@@ -39,38 +39,34 @@ export const SourcesPanel: React.FC<SourcesPanelProps> = ({
   };
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3.5 shadow-lg">
-      <div className="mb-2.5 flex items-center justify-between">
-        <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
-          <ShieldCheck className="h-3.5 w-3.5 text-sky-400" />
-          Sources & Trust
+    <div className="paper-card p-5">
+      <div className="mb-4 flex items-baseline justify-between border-b border-rule pb-2.5">
+        <h2 className="flex items-center gap-2 font-serif text-base font-semibold text-ink">
+          <ShieldCheck className="h-4 w-4 text-accent" />
+          Sources &amp; trust
         </h2>
-        <span className="text-[10px] text-slate-500">Editable live</span>
+        <span className="text-xs text-ink-muted">Editable live</span>
       </div>
 
-      <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+      <div className="max-h-72 space-y-2.5 overflow-y-auto pr-1">
         {sources.map((src) => {
           const val = drafts[src.id] ?? src.base_trust;
           const dirty = Math.abs(val - src.base_trust) > 0.001;
           return (
             <div
               key={src.id}
-              className="rounded-lg border border-slate-800 bg-slate-950/70 p-2"
+              className="rounded-lg border border-rule bg-surface-2/60 p-3"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-xs font-medium text-slate-200">
+                <span className="truncate text-xs font-semibold text-ink">
                   {src.name}
                 </span>
-                <span
-                  className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${
-                    SOURCE_TYPE_COLORS[src.type] || "bg-slate-800 text-slate-300"
-                  }`}
-                >
-                  {src.type}
+                <span className="shrink-0 rounded border border-rule bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+                  {SOURCE_TYPE_LABELS[src.type] || src.type}
                 </span>
               </div>
 
-              <div className="mt-1.5 flex items-center gap-2">
+              <div className="mt-2 flex items-center gap-2.5">
                 <input
                   type="range"
                   min={0}
@@ -83,32 +79,32 @@ export const SourcesPanel: React.FC<SourcesPanelProps> = ({
                       [src.id]: parseFloat(e.target.value),
                     }))
                   }
-                  className="h-1.5 flex-1 cursor-pointer accent-sky-500"
+                  className="h-1.5 flex-1 cursor-pointer accent-[#C2410C]"
                 />
-                <span className="w-9 text-right font-mono text-[11px] text-slate-200">
+                <span className="w-10 text-right font-mono text-xs font-medium text-ink">
                   {val.toFixed(2)}
                 </span>
                 <button
                   type="button"
                   onClick={() => handleSave(src.id)}
                   disabled={!dirty}
-                  className={`rounded px-2 py-0.5 text-[10px] font-medium transition ${
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition focus:outline-none focus:ring-2 focus:ring-accent/40 ${
                     dirty
-                      ? "bg-sky-600 text-white hover:bg-sky-500"
+                      ? "bg-accent text-accent-ink hover:bg-[#9A3412]"
                       : savedId === src.id
-                      ? "bg-emerald-600/30 text-emerald-300"
-                      : "bg-slate-800 text-slate-500"
+                      ? "bg-status-current text-white"
+                      : "border border-rule bg-surface text-ink-muted"
                   }`}
                 >
                   {savedId === src.id ? (
-                    <Check className="h-3 w-3" />
+                    <Check className="h-3.5 w-3.5" />
                   ) : (
                     "Save"
                   )}
                 </button>
               </div>
-              <div className="mt-0.5 text-[10px] text-slate-500">
-                Half-life: {src.decay_half_life_days}d
+              <div className="mt-1 font-mono text-[11px] text-ink-muted">
+                half-life: {src.decay_half_life_days}d
               </div>
             </div>
           );
