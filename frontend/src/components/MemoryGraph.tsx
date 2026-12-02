@@ -79,18 +79,39 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
     [graph]
   );
 
-  // Auto-focus on the node that just changed
+  // Configure generous repulsion & link distance so labels never crowd
   useEffect(() => {
-    if (!focusNodeId || !fgRef.current) return;
+    const fg = fgRef.current;
+    if (!fg) return;
+    const charge = fg.d3Force("charge") as
+      | { strength?: (s: number) => void }
+      | undefined;
+    if (charge?.strength) charge.strength(-420);
+    const link = fg.d3Force("link") as
+      | { distance?: (d: number) => void }
+      | undefined;
+    if (link?.distance) link.distance(115);
+    fg.d3ReheatSimulation?.();
+  }, [graphData.nodes.length]);
+
+  // Auto-focus on the node that just changed, or fit all when many nodes load
+  useEffect(() => {
+    if (!fgRef.current) return;
     const timer = window.setTimeout(() => {
-      const target = graphData.nodes.find((n) => n.id === focusNodeId) as
-        | (GraphNode & { x?: number; y?: number })
-        | undefined;
-      if (target && typeof target.x === "number" && typeof target.y === "number") {
-        fgRef.current?.centerAt(target.x, target.y, 600);
-        fgRef.current?.zoom(1.65, 600);
+      if (focusNodeId && graphData.nodes.length <= 6) {
+        const target = graphData.nodes.find((n) => n.id === focusNodeId) as
+          | (GraphNode & { x?: number; y?: number })
+          | undefined;
+        if (target && typeof target.x === "number" && typeof target.y === "number") {
+          fgRef.current?.centerAt(target.x, target.y, 500);
+          fgRef.current?.zoom(1.35, 500);
+          return;
+        }
       }
-    }, 450);
+      if (graphData.nodes.length > 0) {
+        fgRef.current?.zoomToFit(450, 80);
+      }
+    }, 550);
     return () => window.clearTimeout(timer);
   }, [focusNodeId, graphData]);
 
@@ -217,7 +238,7 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => fgRef.current?.zoomToFit(450, 40)}
+            onClick={() => fgRef.current?.zoomToFit(450, 80)}
             className="flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-700"
           >
             <Maximize2 className="h-3 w-3" />

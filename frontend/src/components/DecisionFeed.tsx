@@ -65,9 +65,9 @@ export const DecisionFeed: React.FC<DecisionFeedProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
                     <span
-                      className={`rounded border px-1.5 py-0.5 text-[10px] font-bold tracking-wide ${badgeStyle}`}
+                      className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-bold tracking-wide ${badgeStyle}`}
                     >
                       {item.decision === "REINFORCE"
                         ? "COEXIST / REINFORCE"
@@ -83,7 +83,7 @@ export const DecisionFeed: React.FC<DecisionFeedProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectMemory(item.affected_memory_ids[0])}
-                      className="text-[10px] font-mono text-sky-400 hover:underline"
+                      className="shrink-0 font-mono text-[10px] text-sky-400 hover:underline"
                     >
                       {item.affected_memory_ids[0]}
                     </button>
