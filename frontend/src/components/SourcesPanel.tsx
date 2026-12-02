@@ -39,7 +39,7 @@ export const SourcesPanel: React.FC<SourcesPanelProps> = ({
   };
 
   return (
-    <div className="paper-card p-5">
+    <div data-tour="sources-panel" className="paper-card p-5">
       <div className="mb-4 flex items-baseline justify-between border-b border-rule pb-2.5">
         <h2 className="flex items-center gap-2 font-serif text-base font-semibold text-ink">
           <ShieldCheck className="h-4 w-4 text-accent" />

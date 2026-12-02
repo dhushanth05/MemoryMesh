@@ -25,7 +25,7 @@ export const ConflictsPanel: React.FC<ConflictsPanelProps> = ({
   );
 
   return (
-    <div className="paper-card space-y-4 p-5">
+    <div data-tour="conflicts-panel" className="paper-card space-y-4 p-5">
       <div>
         <div className="mb-3 flex items-baseline justify-between border-b border-rule pb-2.5">
           <h2 className="flex items-center gap-2 font-serif text-base font-semibold text-ink">

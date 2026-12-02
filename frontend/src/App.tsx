@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Cpu, Sparkles } from "lucide-react";
 import { api } from "./api/client";
-import { AskBox } from "./components/AskBox";
+import { AskLauncher } from "./components/AskLauncher";
 import { ConflictsPanel } from "./components/ConflictsPanel";
 import { DecisionFeed, type FeedItem } from "./components/DecisionFeed";
 import { IngestPanel } from "./components/IngestPanel";
@@ -9,6 +9,7 @@ import { MemoryGraph } from "./components/MemoryGraph";
 import { ProvenanceDrawer } from "./components/ProvenanceDrawer";
 import { SourcesPanel } from "./components/SourcesPanel";
 import { TimelineView } from "./components/TimelineView";
+import { Tour } from "./components/Tour";
 import type {
   ConflictEvent,
   DemoStepDef,
@@ -44,6 +45,10 @@ export default function App() {
   const [highlightedNodeIds, setHighlightedNodeIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [tourOpen, setTourOpen] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    return new URLSearchParams(window.location.search).get("tour") !== "off";
+  });
 
   const refreshAll = useCallback(
     async (
@@ -426,7 +431,7 @@ export default function App() {
           />
         </section>
 
-        {/* Right Column: Decision Feed, Conflicts, Ask */}
+        {/* Right Column: Decision Feed & Conflicts / Needs re-validation */}
         <section className="space-y-5 lg:col-span-4">
           <DecisionFeed items={feed} onSelectMemory={handleSelectMemory} />
           <ConflictsPanel
@@ -435,12 +440,17 @@ export default function App() {
             onResolve={handleResolveConflict}
             onSelectMemory={handleSelectMemory}
           />
-          <AskBox
-            onAsk={(q) => api.ask(q, DEMO_REFERENCE_DATE)}
-            onSelectMemory={handleSelectMemory}
-          />
         </section>
       </main>
+
+      <AskLauncher
+        onAsk={(q) => api.ask(q, DEMO_REFERENCE_DATE)}
+        onSelectMemory={handleSelectMemory}
+        onStartTour={() => setTourOpen(true)}
+        tourOpen={tourOpen}
+      />
+
+      <Tour open={tourOpen} onClose={() => setTourOpen(false)} />
 
       <ProvenanceDrawer
         detail={provenanceDetail}

@@ -83,53 +83,55 @@ export const IngestPanel: React.FC<IngestPanelProps> = ({
       </div>
 
       {/* Demo Actions */}
-      <div className="mb-3 grid grid-cols-2 gap-2.5">
+      <div data-tour="demo-controls">
+        <div className="mb-3 grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={onLoadDemo}
+            disabled={busy}
+            className="flex items-center justify-center gap-1.5 rounded-md bg-accent px-3 py-2 text-xs font-semibold text-accent-ink transition hover:bg-[#9A3412] focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-50"
+          >
+            <Play className="h-3.5 w-3.5" />
+            Load Demo
+          </button>
+          <button
+            type="button"
+            onClick={onReset}
+            disabled={busy}
+            className="flex items-center justify-center gap-1.5 rounded-md border border-ink/30 bg-surface px-3 py-2 text-xs font-medium text-ink transition hover:bg-surface-2 focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-50"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset
+          </button>
+        </div>
+
         <button
           type="button"
-          onClick={onLoadDemo}
-          disabled={busy}
-          className="flex items-center justify-center gap-1.5 rounded-md bg-accent px-3 py-2 text-xs font-semibold text-accent-ink transition hover:bg-[#9A3412] focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-50"
+          onClick={onStepDemo}
+          disabled={busy || demoSteps.length === 0}
+          className="mb-3 flex w-full items-center justify-between rounded-md border border-ink/30 bg-surface px-3 py-2 text-left text-xs font-medium text-ink transition hover:bg-surface-2 focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-50"
         >
-          <Play className="h-3.5 w-3.5" />
-          Load Demo
+          <span className="flex items-center gap-1.5">
+            <StepForward className="h-3.5 w-3.5 text-accent" />
+            {upcomingStep
+              ? `Step Through Demo (${nextStepIndex + 1}/${demoSteps.length})`
+              : "Restart Step-Through Demo"}
+          </span>
+          <span className="font-mono text-[11px] text-ink-muted">step</span>
         </button>
-        <button
-          type="button"
-          onClick={onReset}
-          disabled={busy}
-          className="flex items-center justify-center gap-1.5 rounded-md border border-ink/30 bg-surface px-3 py-2 text-xs font-medium text-ink transition hover:bg-surface-2 focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-50"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Reset
-        </button>
+
+        {upcomingStep && (
+          <div className="mb-4 rounded-md border border-rule bg-surface-2 px-3 py-2 text-xs">
+            <div className="font-medium text-ink">Next: {upcomingStep.label}</div>
+            <div className="mt-0.5 truncate text-ink-muted">
+              &ldquo;{upcomingStep.request.text}&rdquo;
+            </div>
+          </div>
+        )}
       </div>
 
-      <button
-        type="button"
-        onClick={onStepDemo}
-        disabled={busy || demoSteps.length === 0}
-        className="mb-3 flex w-full items-center justify-between rounded-md border border-ink/30 bg-surface px-3 py-2 text-left text-xs font-medium text-ink transition hover:bg-surface-2 focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-50"
-      >
-        <span className="flex items-center gap-1.5">
-          <StepForward className="h-3.5 w-3.5 text-accent" />
-          {upcomingStep
-            ? `Step Through Demo (${nextStepIndex + 1}/${demoSteps.length})`
-            : "Restart Step-Through Demo"}
-        </span>
-        <span className="font-mono text-[11px] text-ink-muted">step</span>
-      </button>
-
-      {upcomingStep && (
-        <div className="mb-4 rounded-md border border-rule bg-surface-2 px-3 py-2 text-xs">
-          <div className="font-medium text-ink">Next: {upcomingStep.label}</div>
-          <div className="mt-0.5 truncate text-ink-muted">
-            &ldquo;{upcomingStep.request.text}&rdquo;
-          </div>
-        </div>
-      )}
-
       {/* Manual Ingest Form */}
-      <form onSubmit={handleSubmit} className="space-y-3 border-t border-rule pt-4">
+      <form data-tour="ingest-form" onSubmit={handleSubmit} className="space-y-3 border-t border-rule pt-4">
         <div>
           <label className="mb-1 block text-xs font-medium text-ink-muted">
             Memory Statement

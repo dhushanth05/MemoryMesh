@@ -107,7 +107,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   );
 
   return (
-    <div className="paper-card p-5">
+    <div data-tour="timeline-panel" className="paper-card p-5">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-rule pb-2.5">
         <h2 className="flex items-center gap-2 font-serif text-base font-semibold text-ink">
           <Clock className="h-4 w-4 text-accent" />

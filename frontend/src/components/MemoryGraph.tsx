@@ -316,7 +316,10 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
   );
 
   return (
-    <div className="paper-card relative flex h-[58vh] min-h-[520px] flex-col overflow-hidden">
+    <div
+      data-tour="memory-graph"
+      className="paper-card relative flex h-[58vh] min-h-[520px] flex-col overflow-hidden"
+    >
       {/* Top Toolbar */}
       <div className="flex items-center justify-between border-b border-rule bg-surface px-5 py-3">
         <div className="flex items-center gap-3">
