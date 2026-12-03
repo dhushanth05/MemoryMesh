@@ -38,7 +38,7 @@ export const DecisionFeed: React.FC<DecisionFeedProps> = ({
   return (
     <div
       data-tour="decision-feed"
-      className="paper-card flex min-h-[220px] flex-col overflow-hidden p-4 lg:h-[47%] lg:min-h-0"
+      className="paper-card flex min-h-[220px] flex-col overflow-hidden p-4 lg:h-[38%] lg:min-h-0"
     >
       <div className="mb-3 flex shrink-0 items-baseline justify-between border-b border-rule pb-2">
         <h2 className="flex items-center gap-2 font-serif text-base font-semibold text-ink">

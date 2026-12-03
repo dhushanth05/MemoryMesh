@@ -41,7 +41,12 @@ export const ConflictsPanel: React.FC<ConflictsPanelProps> = ({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
       {/* Accordion 1: Conflicts & Review */}
-      <div data-tour="conflicts-panel" className="paper-card flex min-h-0 flex-col overflow-hidden">
+      <div
+        data-tour="conflicts-panel"
+        className={`paper-card flex flex-col overflow-hidden ${
+          conflictsExpanded ? "min-h-0 flex-[1.3]" : "shrink-0"
+        }`}
+      >
         <button
           type="button"
           onClick={onToggleConflicts}
@@ -69,7 +74,7 @@ export const ConflictsPanel: React.FC<ConflictsPanelProps> = ({
         </button>
 
         {conflictsExpanded && (
-          <div className="max-h-44 overflow-y-auto border-t border-rule px-4 py-2.5 lg:max-h-[16vh]">
+          <div className="min-h-0 flex-1 overflow-y-auto border-t border-rule px-4 py-3">
             {unresolved.length === 0 ? (
               <div className="flex items-center gap-2 rounded-md border border-rule bg-surface-2/60 p-2.5 text-xs text-ink-muted">
                 <CheckCircle2 className="h-4 w-4 text-status-current" />
@@ -155,7 +160,11 @@ export const ConflictsPanel: React.FC<ConflictsPanelProps> = ({
       </div>
 
       {/* Accordion 2: Needs Re-validation */}
-      <div className="paper-card flex min-h-0 flex-col overflow-hidden">
+      <div
+        className={`paper-card flex flex-col overflow-hidden ${
+          revalExpanded ? "min-h-0 flex-1" : "shrink-0"
+        }`}
+      >
         <button
           type="button"
           onClick={onToggleReval}
@@ -177,7 +186,7 @@ export const ConflictsPanel: React.FC<ConflictsPanelProps> = ({
         </button>
 
         {revalExpanded && (
-          <div className="max-h-40 overflow-y-auto border-t border-rule px-4 py-2.5 lg:max-h-[15vh]">
+          <div className="min-h-0 flex-1 overflow-y-auto border-t border-rule px-4 py-3">
             {needsReval.length === 0 ? (
               <div className="text-xs text-ink-muted">
                 No dependent memories flagged.
