@@ -68,7 +68,7 @@ export const AskLauncher: React.FC<AskLauncherProps> = ({
         <div
           role="dialog"
           aria-label="Ask memory"
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col rounded-t-[14px] border border-rule bg-surface shadow-xl sm:inset-x-auto sm:bottom-20 sm:right-6 sm:z-40 sm:w-[380px] sm:rounded-[10px]"
+          className="fixed inset-x-0 bottom-0 z-[46] flex max-h-[85vh] flex-col rounded-t-[14px] border border-rule bg-surface shadow-xl sm:inset-x-auto sm:bottom-20 sm:right-6 sm:z-[45] sm:w-[380px] sm:rounded-[10px]"
         >
           <div className="flex items-start justify-between border-b border-rule px-5 py-3.5">
             <div>
@@ -159,12 +159,12 @@ export const AskLauncher: React.FC<AskLauncherProps> = ({
         </div>
       )}
 
-      {/* Fixed Bottom-Right Launcher Bar */}
-      <div className="fixed bottom-5 right-6 z-40 flex items-center gap-2.5">
+      {/* Fixed Bottom-Right Launcher Bar (above everything except Tour z-50) */}
+      <div className="fixed bottom-2.5 right-4 z-[45] flex items-center gap-2">
         <button
           type="button"
           onClick={onStartTour}
-          className="flex items-center gap-1.5 rounded-full border border-ink/30 bg-surface px-3.5 py-2.5 text-xs font-medium text-ink shadow-sm transition hover:-translate-y-0.5 hover:bg-surface-2 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:ring-offset-2 focus:ring-offset-paper"
+          className="flex items-center gap-1.5 rounded-full border border-ink/30 bg-surface px-3 py-2 text-xs font-medium text-ink shadow-sm transition hover:-translate-y-0.5 hover:bg-surface-2 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:ring-offset-2 focus:ring-offset-paper"
         >
           <HelpCircle className="h-3.5 w-3.5 text-accent" />
           Take the tour
@@ -175,9 +175,9 @@ export const AskLauncher: React.FC<AskLauncherProps> = ({
           data-tour="ask-launcher"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className="flex items-center gap-2 rounded-full bg-accent px-4 py-2.5 text-xs font-semibold text-accent-ink shadow-md transition hover:-translate-y-0.5 hover:bg-[#9A3412] focus:outline-none focus:ring-2 focus:ring-accent/60 focus:ring-offset-2 focus:ring-offset-paper"
+          className="flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink shadow-md transition hover:-translate-y-0.5 hover:bg-[#9A3412] focus:outline-none focus:ring-2 focus:ring-accent/60 focus:ring-offset-2 focus:ring-offset-paper"
         >
-          <MessageSquare className="h-4 w-4" />
+          <MessageSquare className="h-3.5 w-3.5" />
           Ask memory
         </button>
       </div>

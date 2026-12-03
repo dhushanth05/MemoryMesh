@@ -1,14 +1,14 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Cpu, Sparkles } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api/client";
 import { AskLauncher } from "./components/AskLauncher";
 import { ConflictsPanel } from "./components/ConflictsPanel";
 import { DecisionFeed, type FeedItem } from "./components/DecisionFeed";
-import { IngestPanel } from "./components/IngestPanel";
+import { IngestPopover } from "./components/IngestPopover";
 import { MemoryGraph } from "./components/MemoryGraph";
 import { ProvenanceDrawer } from "./components/ProvenanceDrawer";
-import { SourcesPanel } from "./components/SourcesPanel";
+import { SourcesDrawer } from "./components/SourcesDrawer";
 import { TimelineView } from "./components/TimelineView";
+import { TopBar } from "./components/TopBar";
 import { Tour } from "./components/Tour";
 import type {
   ConflictEvent,
@@ -45,10 +45,25 @@ export default function App() {
   const [highlightedNodeIds, setHighlightedNodeIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Single-screen overlays & collapsible state
+  const [addFactOpen, setAddFactOpen] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [timelineExpanded, setTimelineExpanded] = useState(false);
+  const [conflictsOpen, setConflictsOpen] = useState(false);
+  const [revalOpen, setRevalOpen] = useState(false);
+
   const [tourOpen, setTourOpen] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
     return new URLSearchParams(window.location.search).get("tour") !== "off";
   });
+
+  // Snapshot state before Tour temporarily expands/opens anything
+  const preTourSnapshotRef = useRef<{
+    timelineExpanded: boolean;
+    conflictsOpen: boolean;
+    revalOpen: boolean;
+  } | null>(null);
 
   const refreshAll = useCallback(
     async (
@@ -67,6 +82,9 @@ export default function App() {
       setMemories(m);
       setConflicts(c);
       setGraph(g);
+
+      const hasUnresolved = c.some((item) => !item.resolved);
+      setConflictsOpen(hasUnresolved);
     },
     [asOfDate, includeSources]
   );
@@ -270,6 +288,53 @@ export default function App() {
     }
   };
 
+  const handleTourOpen = () => {
+    preTourSnapshotRef.current = {
+      timelineExpanded,
+      conflictsOpen,
+      revalOpen,
+    };
+    setAddFactOpen(false);
+    setSourcesOpen(false);
+    setTourOpen(true);
+  };
+
+  const handleTourStepChange = useCallback(
+    (stepId: string) => {
+      if (!preTourSnapshotRef.current) {
+        preTourSnapshotRef.current = {
+          timelineExpanded,
+          conflictsOpen,
+          revalOpen,
+        };
+      }
+      const snap = preTourSnapshotRef.current;
+      if (stepId === "timeline") {
+        setTimelineExpanded(true);
+      } else {
+        setTimelineExpanded(snap.timelineExpanded);
+      }
+      if (stepId === "conflicts") {
+        setConflictsOpen(true);
+      } else {
+        setConflictsOpen(snap.conflictsOpen);
+      }
+    },
+    [timelineExpanded, conflictsOpen, revalOpen]
+  );
+
+  const handleTourClose = useCallback(() => {
+    setTourOpen(false);
+    setAddFactOpen(false);
+    setSourcesOpen(false);
+    if (preTourSnapshotRef.current) {
+      setTimelineExpanded(preTourSnapshotRef.current.timelineExpanded);
+      setConflictsOpen(preTourSnapshotRef.current.conflictsOpen);
+      setRevalOpen(preTourSnapshotRef.current.revalOpen);
+      preTourSnapshotRef.current = null;
+    }
+  }, []);
+
   const currentCount = memories.filter((m) => m.status === "CURRENT").length;
   const historicalCount = memories.filter(
     (m) => m.status === "HISTORICAL"
@@ -281,177 +346,119 @@ export default function App() {
   const rejectedCount = memories.filter((m) => m.status === "REJECTED").length;
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      {/* Editorial Archive Header */}
-      <header className="border-b border-rule bg-surface px-6 py-3.5">
-        <div className="mx-auto flex max-w-[1640px] flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            {/* Simple Two-Linked-Nodes SVG Mark */}
-            <svg
-              width="34"
-              height="34"
-              viewBox="0 0 36 36"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden="true"
-              className="shrink-0"
-            >
-              <rect
-                x="1"
-                y="1"
-                width="34"
-                height="34"
-                rx="8"
-                fill="#EFE8DA"
-                stroke="#D9D0BE"
-              />
-              <line
-                x1="12"
-                y1="23"
-                x2="24"
-                y2="13"
-                stroke="#1F2430"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-              <circle
-                cx="12"
-                cy="23"
-                r="4.5"
-                fill="#2F7D4F"
-                stroke="#FFFDF8"
-                strokeWidth="1.5"
-              />
-              <circle
-                cx="24"
-                cy="13"
-                r="4.5"
-                fill="#C2410C"
-                stroke="#FFFDF8"
-                strokeWidth="1.5"
-              />
-            </svg>
-
-            <div>
-              <div className="flex items-center gap-3">
-                <h1 className="font-serif text-xl font-bold tracking-tight text-ink">
-                  MemoryMesh
-                </h1>
-                {health && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-surface-2 px-2.5 py-0.5 text-[11px] font-medium text-ink">
-                    {health.llm_extractor_enabled ? (
-                      <>
-                        <Sparkles className="h-3 w-3 text-accent" />
-                        LLM-assisted (Gemini)
-                      </>
-                    ) : (
-                      <>
-                        <Cpu className="h-3 w-3 text-status-current" />
-                        Deterministic Engine (No API Key)
-                      </>
-                    )}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-ink-muted">
-                A living archive of facts, temporal lineage, and conflict resolution
-              </p>
-            </div>
-          </div>
-
-          {/* Stat Chips with Colored Dots */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            {[
-              { label: "Current", count: currentCount, dot: "#2F7D4F" },
-              { label: "Historical", count: historicalCount, dot: "#8A8F98" },
-              { label: "Disputed", count: disputedCount, dot: "#C77700" },
-              { label: "Revalidation", count: revalCount, dot: "#A68A00" },
-              { label: "Rejected", count: rejectedCount, dot: "#B42318" },
-            ].map((stat) => (
-              <span
-                key={stat.label}
-                className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-surface-2/60 px-3 py-1 text-ink"
-              >
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: stat.dot }}
-                />
-                <span className="text-ink-muted">{stat.label}</span>
-                <span className="font-mono font-semibold text-ink">
-                  {stat.count}
-                </span>
-              </span>
-            ))}
-          </div>
-        </div>
-      </header>
+    <div className="flex min-h-screen flex-col bg-paper text-ink lg:h-screen lg:overflow-hidden">
+      {/* 1. Compact Top Bar (~64px) */}
+      <TopBar
+        health={health}
+        demoSteps={demoSteps}
+        nextStepIndex={nextStepIndex}
+        busy={busy}
+        currentCount={currentCount}
+        historicalCount={historicalCount}
+        disputedCount={disputedCount}
+        revalCount={revalCount}
+        rejectedCount={rejectedCount}
+        addFactOpen={addFactOpen}
+        sourcesOpen={sourcesOpen}
+        onLoadDemo={handleLoadDemo}
+        onStepDemo={handleStepDemo}
+        onReset={handleReset}
+        onToggleAddFact={() => {
+          setSourcesOpen(false);
+          setAddFactOpen((v) => !v);
+        }}
+        onToggleSources={() => {
+          setAddFactOpen(false);
+          setSourcesOpen((v) => !v);
+        }}
+      />
 
       {errorMsg && (
-        <div className="mx-auto mt-4 max-w-[1640px] px-6">
-          <div className="rounded-lg border border-status-rejected/40 bg-[#FEF2F2] px-4 py-2.5 text-xs font-medium text-status-rejected">
+        <div className="mx-auto w-full max-w-[1920px] shrink-0 px-4 pt-2">
+          <div className="rounded-lg border border-status-rejected/40 bg-[#FEF2F2] px-3 py-1.5 text-xs font-medium text-status-rejected">
             {errorMsg}
           </div>
         </div>
       )}
 
-      {/* Main 3-Column Editorial Workbench */}
-      <main className="mx-auto grid max-w-[1640px] grid-cols-1 gap-5 p-5 lg:grid-cols-12">
-        {/* Left Column: Ingest & Sources */}
-        <section className="space-y-5 lg:col-span-3">
-          <IngestPanel
-            sources={sources}
-            memories={memories}
-            demoSteps={demoSteps}
-            nextStepIndex={nextStepIndex}
-            busy={busy}
-            onIngest={handleIngest}
-            onLoadDemo={handleLoadDemo}
-            onStepDemo={handleStepDemo}
-            onReset={handleReset}
-          />
-          <SourcesPanel sources={sources} onUpdateTrust={handleUpdateTrust} />
-        </section>
-
-        {/* Center Column: Graph & Timeline */}
-        <section className="space-y-5 lg:col-span-5">
+      {/* 2. Main Single-Screen 2-Column Area (~68% Graph / ~32% Decision + Accordions) */}
+      <main className="mx-auto grid min-h-0 w-full max-w-[1920px] flex-1 grid-cols-1 gap-3 p-3 lg:grid-cols-12">
+        {/* Left (~68%): Full-height Memory Knowledge Graph */}
+        <section className="flex min-h-0 flex-col lg:col-span-8">
           <MemoryGraph
             graph={graph}
             selectedNodeId={selectedMemoryId}
             focusNodeId={focusNodeId}
             highlightedNodeIds={highlightedNodeIds}
             includeSources={includeSources}
+            timelineExpanded={timelineExpanded}
             onToggleSources={() => setIncludeSources((v) => !v)}
             onSelectNode={handleSelectMemory}
           />
-          <TimelineView
-            memories={memories}
-            asOfDate={asOfDate}
-            onChangeAsOf={setAsOfDate}
-            onSelectMemory={handleSelectMemory}
-          />
         </section>
 
-        {/* Right Column: Decision Feed & Conflicts / Needs re-validation */}
-        <section className="space-y-5 lg:col-span-4">
+        {/* Right (~32%): Decision Feed (55%) + Conflicts & Revalidation Accordions */}
+        <section className="flex min-h-0 flex-col gap-3 lg:col-span-4">
           <DecisionFeed items={feed} onSelectMemory={handleSelectMemory} />
           <ConflictsPanel
             conflicts={conflicts}
             memories={memories}
+            conflictsExpanded={conflictsOpen}
+            revalExpanded={revalOpen}
+            onToggleConflicts={() => setConflictsOpen((v) => !v)}
+            onToggleReval={() => setRevalOpen((v) => !v)}
             onResolve={handleResolveConflict}
             onSelectMemory={handleSelectMemory}
           />
         </section>
       </main>
 
+      {/* 3. Collapsible Bottom Time-Travel Strip (56px collapsed / 280px expanded) */}
+      <TimelineView
+        memories={memories}
+        asOfDate={asOfDate}
+        expanded={timelineExpanded}
+        onToggleExpand={() => setTimelineExpanded((v) => !v)}
+        onChangeAsOf={setAsOfDate}
+        onSelectMemory={handleSelectMemory}
+      />
+
+      {/* 4. + Add fact Popover */}
+      <IngestPopover
+        open={addFactOpen}
+        sources={sources}
+        memories={memories}
+        busy={busy}
+        tourOpen={tourOpen}
+        onClose={() => setAddFactOpen(false)}
+        onIngest={handleIngest}
+      />
+
+      {/* 5. Gear "Sources" Right Drawer */}
+      <SourcesDrawer
+        open={sourcesOpen}
+        sources={sources}
+        tourOpen={tourOpen}
+        onClose={() => setSourcesOpen(false)}
+        onUpdateTrust={handleUpdateTrust}
+      />
+
+      {/* 6. Floating Bottom-Right Ask Memory + Take the Tour */}
       <AskLauncher
         onAsk={(q) => api.ask(q, DEMO_REFERENCE_DATE)}
         onSelectMemory={handleSelectMemory}
-        onStartTour={() => setTourOpen(true)}
+        onStartTour={handleTourOpen}
         tourOpen={tourOpen}
       />
 
-      <Tour open={tourOpen} onClose={() => setTourOpen(false)} />
+      {/* 7. Guided Tour Overlay */}
+      <Tour
+        open={tourOpen}
+        onStepChange={handleTourStepChange}
+        onClose={handleTourClose}
+      />
 
+      {/* 8. Provenance Drawer */}
       <ProvenanceDrawer
         detail={provenanceDetail}
         onClose={() => {

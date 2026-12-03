@@ -36,8 +36,11 @@ export const DecisionFeed: React.FC<DecisionFeedProps> = ({
   onSelectMemory,
 }) => {
   return (
-    <div data-tour="decision-feed" className="paper-card p-5">
-      <div className="mb-4 flex items-baseline justify-between border-b border-rule pb-2.5">
+    <div
+      data-tour="decision-feed"
+      className="paper-card flex min-h-[240px] flex-col overflow-hidden p-4 lg:h-[55%] lg:min-h-0"
+    >
+      <div className="mb-3 flex shrink-0 items-baseline justify-between border-b border-rule pb-2">
         <h2 className="flex items-center gap-2 font-serif text-base font-semibold text-ink">
           <Activity className="h-4 w-4 text-accent" />
           Decision feed
@@ -47,7 +50,7 @@ export const DecisionFeed: React.FC<DecisionFeedProps> = ({
         </span>
       </div>
 
-      <div className="max-h-80 divide-y divide-rule overflow-y-auto pr-1">
+      <div className="min-h-0 flex-1 divide-y divide-rule overflow-y-auto pr-1">
         {items.length === 0 ? (
           <div className="py-6 text-center text-xs text-ink-muted">
             Ingest facts or run the demo to record ledger decisions.
@@ -66,7 +69,7 @@ export const DecisionFeed: React.FC<DecisionFeedProps> = ({
               <div
                 key={item.id}
                 style={{ borderLeftColor: colorHex }}
-                className={`border-l-4 bg-surface py-3 pl-3 pr-2 text-xs ${
+                className={`border-l-4 bg-surface py-2.5 pl-3 pr-2 text-xs ${
                   idx === 0 ? "ledger-flash" : ""
                 }`}
               >

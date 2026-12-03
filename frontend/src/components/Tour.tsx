@@ -24,16 +24,16 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     id: "ingest",
-    selector: '[data-tour="ingest-form"]',
+    selector: '[data-tour="add-fact-btn"]',
     title: "Add a fact",
-    body: "Type any fact, pick who said it and when, and add context like env=prod. The engine decides what to do with it.",
+    body: "The ingest form opens here: type any fact, pick who said it and when, and add context like env=prod. The engine decides what to do with it.",
     mode: "spotlight",
   },
   {
     id: "sources",
-    selector: '[data-tour="sources-panel"]',
+    selector: '[data-tour="sources-btn"]',
     title: "Not all sources are equal",
-    body: "Each source has a trust score that fades over time. A system log outweighs a Slack rumor. Move a slider and later decisions change.",
+    body: "Each source has a trust score that fades over time. A system log outweighs a Slack rumor. Open Sources, move a slider and later decisions change.",
     mode: "spotlight",
   },
   {
@@ -47,7 +47,7 @@ const TOUR_STEPS: TourStep[] = [
     id: "timeline",
     selector: '[data-tour="timeline-panel"]',
     title: "Memory with a timeline",
-    body: "Old facts are never deleted, they are closed with an end date. Drag the As-of slider to see what the system believed on any date.",
+    body: "Old facts are never deleted, they are closed with an end date. Drag the As-of slider to see what the system believed on any date, or expand the strip for full validity bars.",
     mode: "spotlight",
   },
   {
@@ -81,6 +81,7 @@ const TOUR_STEPS: TourStep[] = [
 
 interface TourProps {
   open: boolean;
+  onStepChange?: (stepId: string) => void;
   onClose: () => void;
 }
 
@@ -105,7 +106,7 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
+export const Tour: React.FC<TourProps> = ({ open, onStepChange, onClose }) => {
   const [stepIndex, setStepIndex] = useState(0);
   const [spotlight, setSpotlight] = useState<SpotlightRect | null>(null);
   const [cardPos, setCardPos] = useState<CardPosition | null>(null);
@@ -117,12 +118,17 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === TOUR_STEPS.length - 1;
 
-  // Reset to step 0 whenever reopened
   useEffect(() => {
     if (open) {
       setStepIndex(0);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (open && currentStep && onStepChange) {
+      onStepChange(currentStep.id);
+    }
+  }, [open, currentStep, onStepChange]);
 
   const goNext = useCallback(() => {
     if (stepIndex >= TOUR_STEPS.length - 1) {
@@ -132,7 +138,11 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
     let next = stepIndex + 1;
     while (next < TOUR_STEPS.length - 1) {
       const candidate = TOUR_STEPS[next];
-      if (candidate.mode === "modal" || !candidate.selector || document.querySelector(candidate.selector)) {
+      if (
+        candidate.mode === "modal" ||
+        !candidate.selector ||
+        document.querySelector(candidate.selector)
+      ) {
         break;
       }
       next += 1;
@@ -145,7 +155,11 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
     let prev = stepIndex - 1;
     while (prev > 0) {
       const candidate = TOUR_STEPS[prev];
-      if (candidate.mode === "modal" || !candidate.selector || document.querySelector(candidate.selector)) {
+      if (
+        candidate.mode === "modal" ||
+        !candidate.selector ||
+        document.querySelector(candidate.selector)
+      ) {
         break;
       }
       prev -= 1;
@@ -153,7 +167,6 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
     setStepIndex(prev);
   }, [stepIndex]);
 
-  // Measure target spotlight & compute best card placement inside viewport
   const updatePosition = useCallback(() => {
     if (!open || !currentStep) return;
     if (currentStep.mode === "modal" || !currentStep.selector) {
@@ -163,7 +176,6 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
     }
     const target = document.querySelector(currentStep.selector) as HTMLElement | null;
     if (!target) {
-      // Gracefully skip if target is missing
       goNext();
       return;
     }
@@ -208,26 +220,50 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
 
     if (placement === "right") {
       left = rect.left + rect.width + gap;
-      top = Math.max(16, Math.min(vh - cardH - 16, rect.top + rect.height / 2 - cardH / 2));
-      arrowOffset = Math.max(18, Math.min(cardH - 22, rect.top + rect.height / 2 - top));
+      top = Math.max(
+        16,
+        Math.min(vh - cardH - 16, rect.top + rect.height / 2 - cardH / 2)
+      );
+      arrowOffset = Math.max(
+        18,
+        Math.min(cardH - 22, rect.top + rect.height / 2 - top)
+      );
     } else if (placement === "left") {
       left = rect.left - gap - cardW;
-      top = Math.max(16, Math.min(vh - cardH - 16, rect.top + rect.height / 2 - cardH / 2));
-      arrowOffset = Math.max(18, Math.min(cardH - 22, rect.top + rect.height / 2 - top));
+      top = Math.max(
+        16,
+        Math.min(vh - cardH - 16, rect.top + rect.height / 2 - cardH / 2)
+      );
+      arrowOffset = Math.max(
+        18,
+        Math.min(cardH - 22, rect.top + rect.height / 2 - top)
+      );
     } else if (placement === "bottom") {
       top = Math.min(vh - cardH - 16, rect.top + rect.height + gap);
-      left = Math.max(16, Math.min(vw - cardW - 16, rect.left + rect.width / 2 - cardW / 2));
-      arrowOffset = Math.max(20, Math.min(cardW - 24, rect.left + rect.width / 2 - left));
+      left = Math.max(
+        16,
+        Math.min(vw - cardW - 16, rect.left + rect.width / 2 - cardW / 2)
+      );
+      arrowOffset = Math.max(
+        20,
+        Math.min(cardW - 24, rect.left + rect.width / 2 - left)
+      );
     } else {
       top = Math.max(16, rect.top - gap - cardH);
-      left = Math.max(16, Math.min(vw - cardW - 16, rect.left + rect.width / 2 - cardW / 2));
-      arrowOffset = Math.max(20, Math.min(cardW - 24, rect.left + rect.width / 2 - left));
+      left = Math.max(
+        16,
+        Math.min(vw - cardW - 16, rect.left + rect.width / 2 - cardW / 2)
+      );
+      arrowOffset = Math.max(
+        20,
+        Math.min(cardW - 24, rect.left + rect.width / 2 - left)
+      );
     }
 
     setCardPos({ top, left, placement, arrowOffset });
   }, [open, currentStep, goNext]);
 
-  // Smooth scroll target into view when step changes
+  // Smooth scroll & recalculate after expand/collapse transitions settle
   useEffect(() => {
     if (!open || !currentStep) return;
     if (currentStep.mode === "spotlight" && currentStep.selector) {
@@ -241,8 +277,8 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
       }
     }
     const t1 = window.setTimeout(updatePosition, reducedMotion ? 10 : 120);
-    const t2 = window.setTimeout(updatePosition, reducedMotion ? 20 : 380);
-    const t3 = window.setTimeout(updatePosition, reducedMotion ? 30 : 680);
+    const t2 = window.setTimeout(updatePosition, reducedMotion ? 20 : 340);
+    const t3 = window.setTimeout(updatePosition, reducedMotion ? 30 : 620);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -255,7 +291,6 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
     updatePosition();
   }, [open, stepIndex, updatePosition]);
 
-  // Reposition on window resize and scroll
   useEffect(() => {
     if (!open) return;
     const onScrollOrResize = () => updatePosition();
@@ -267,7 +302,6 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
     };
   }, [open, updatePosition]);
 
-  // Focus primary button and trap Tab/keyboard navigation inside tour dialog
   useEffect(() => {
     if (!open) return;
     window.setTimeout(() => primaryBtnRef.current?.focus(), 30);
@@ -319,12 +353,8 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50" aria-hidden={false}>
-      {/* Click-blocking backdrop (dimmed directly in modal mode; spotlight provides cutout shadow) */}
       {isModal ? (
-        <div
-          className="fixed inset-0 bg-[#1F2430]/55"
-          onClick={onClose}
-        />
+        <div className="fixed inset-0 bg-[#1F2430]/55" onClick={onClose} />
       ) : (
         <>
           <div className="fixed inset-0 bg-transparent" />
@@ -342,7 +372,6 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
         </>
       )}
 
-      {/* Tour Card */}
       <div
         ref={cardRef}
         role="dialog"
@@ -356,7 +385,9 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
                 top: cardPos.top,
                 left: cardPos.left,
                 width: "min(360px, calc(100vw - 32px))",
-                transition: reducedMotion ? "none" : "top 220ms ease, left 220ms ease",
+                transition: reducedMotion
+                  ? "none"
+                  : "top 220ms ease, left 220ms ease",
               }
         }
         className={
@@ -365,7 +396,6 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
             : "fixed rounded-[10px] border border-rule bg-surface p-5 text-ink shadow-2xl"
         }
       >
-        {/* Directional Pointer Arrow in spotlight mode */}
         {!isModal && cardPos && (
           <span
             aria-hidden="true"
@@ -390,7 +420,6 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
           />
         )}
 
-        {/* Progress Header */}
         <div className="mb-3 flex items-center justify-between gap-2 border-b border-rule pb-2">
           <span className="font-mono text-[11px] font-medium text-ink-muted">
             Step {stepIndex + 1} of {TOUR_STEPS.length}
@@ -411,7 +440,6 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
           </div>
         </div>
 
-        {/* Live Step Content */}
         <div aria-live="polite">
           <h3
             id="tour-step-title"
@@ -427,7 +455,6 @@ export const Tour: React.FC<TourProps> = ({ open, onClose }) => {
           </p>
         </div>
 
-        {/* Actions */}
         <div className="mt-5 flex items-center justify-between gap-2 border-t border-rule pt-3">
           {isFirst ? (
             <>

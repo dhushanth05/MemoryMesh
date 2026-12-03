@@ -9,6 +9,7 @@ interface MemoryGraphProps {
   focusNodeId: string | null;
   highlightedNodeIds: string[];
   includeSources: boolean;
+  timelineExpanded: boolean;
   onToggleSources: () => void;
   onSelectNode: (nodeId: string) => void;
 }
@@ -42,41 +43,44 @@ function shortNodeLabel(node: GraphNode): string {
   return `${attr} = ${val}${ctxSuffix}`;
 }
 
+function isPriorityLabelNode(
+  node: GraphNode,
+  selectedId: string | null,
+  hoveredId: string | null,
+  highlightedIds: string[]
+): boolean {
+  if (
+    node.id === selectedId ||
+    node.id === hoveredId ||
+    highlightedIds.includes(node.id)
+  ) {
+    return true;
+  }
+  return (
+    node.display_status === "CURRENT" ||
+    node.display_status === "DISPUTED" ||
+    node.display_status === "PENDING_REVIEW" ||
+    node.display_status === "REJECTED" ||
+    node.display_status === "NEEDS_REVALIDATION"
+  );
+}
+
 export const MemoryGraph: React.FC<MemoryGraphProps> = ({
   graph,
   selectedNodeId,
   focusNodeId,
   highlightedNodeIds,
   includeSources,
+  timelineExpanded,
   onToggleSources,
   onSelectNode,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fgRef = useRef<ForceGraphMethods | undefined>(undefined);
-  const [dims, setDims] = useState({ width: 680, height: 520 });
+  const [dims, setDims] = useState({ width: 720, height: 480 });
   const [pulseTick, setPulseTick] = useState(0);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const w = Math.max(320, Math.floor(entry.contentRect.width));
-        const h = Math.max(460, Math.floor(entry.contentRect.height));
-        setDims({ width: w, height: h });
-      }
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (highlightedNodeIds.length === 0) return;
-    const id = window.setInterval(() => {
-      setPulseTick((t) => (t + 1) % 60);
-    }, 60);
-    return () => window.clearInterval(id);
-  }, [highlightedNodeIds]);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const hiddenLabelIdsRef = useRef<Set<string>>(new Set());
 
   const graphData = useMemo(
     () => ({
@@ -90,7 +94,57 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
     [graph]
   );
 
-  // Cluster same-subject nodes gently, prevent overlaps, and stop isolated nodes drifting
+  const fitGraphCleanly = useCallback(() => {
+    const fg = fgRef.current;
+    if (!fg || graphData.nodes.length === 0) return;
+    if (graphData.nodes.length === 1) {
+      const n = graphData.nodes[0] as GraphNode & { x?: number; y?: number };
+      fg.centerAt(n.x || 0, n.y || 0, 320);
+      fg.zoom(1.15, 320);
+      return;
+    }
+    fg.zoomToFit(320, 70);
+    window.setTimeout(() => {
+      const currZoom = fg.zoom();
+      if (typeof currZoom === "number" && currZoom > 1.3) {
+        fg.zoom(1.3, 180);
+      }
+    }, 340);
+  }, [graphData.nodes]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const w = Math.max(300, Math.floor(entry.contentRect.width));
+        const h = Math.max(240, Math.floor(entry.contentRect.height));
+        setDims((prev) => {
+          if (prev.width === w && prev.height === h) return prev;
+          return { width: w, height: h };
+        });
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Re-fit when container dimensions or timeline expansion state change
+  useEffect(() => {
+    if (graphData.nodes.length === 0) return;
+    const t = window.setTimeout(fitGraphCleanly, 180);
+    return () => window.clearTimeout(t);
+  }, [dims.width, dims.height, timelineExpanded, fitGraphCleanly, graphData.nodes.length]);
+
+  useEffect(() => {
+    if (highlightedNodeIds.length === 0) return;
+    const id = window.setInterval(() => {
+      setPulseTick((t) => (t + 1) % 60);
+    }, 60);
+    return () => window.clearInterval(id);
+  }, [highlightedNodeIds]);
+
+  // Cluster same-subject nodes gently, prevent label overlap, and cap distance from center
   useEffect(() => {
     const fg = fgRef.current;
     if (!fg) return;
@@ -98,25 +152,23 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
     const charge = fg.d3Force("charge") as
       | { strength?: (s: number) => void }
       | undefined;
-    if (charge?.strength) charge.strength(-310);
+    if (charge?.strength) charge.strength(-300);
 
     const link = fg.d3Force("link") as
       | { distance?: (d: number) => void }
       | undefined;
-    if (link?.distance) link.distance(95);
+    if (link?.distance) link.distance(92);
 
     type SimNode = GraphNode & { x?: number; y?: number; vx?: number; vy?: number };
     let simNodes: SimNode[] = [];
-    const maxRadiusFromCenter = 200;
+    const maxRadiusFromCenter = 195;
     const clusterAndCenterForce = (alpha: number) => {
       const centroids = new Map<string, { x: number; y: number; count: number }>();
       for (const n of simNodes) {
         if (typeof n.x !== "number" || typeof n.y !== "number") continue;
-        // Weak center pull so disconnected clusters (Auth Service, staging) stay near main graph
         n.vx = (n.vx || 0) - n.x * 0.12 * alpha;
         n.vy = (n.vy || 0) - n.y * 0.12 * alpha;
 
-        // Cap radial distance from center so nothing drifts to the canvas edges
         const distFromCenter = Math.hypot(n.x, n.y);
         if (distFromCenter > maxRadiusFromCenter) {
           const clampScale = maxRadiusFromCenter / distFromCenter;
@@ -133,7 +185,7 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
         entry.count += 1;
         centroids.set(subj, entry);
       }
-      // Gentle subject grouping
+
       for (const n of simNodes) {
         if (typeof n.x !== "number" || typeof n.y !== "number") continue;
         const subj = (n.subject || "source").toLowerCase();
@@ -145,9 +197,9 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
           n.vy = (n.vy || 0) + (cy - n.y) * 0.11 * alpha;
         }
       }
-      // Elliptical label-spacing repulsion (wider horizontally to keep text labels apart)
-      const minRx = 115;
-      const minRy = 58;
+
+      const minRx = 112;
+      const minRy = 56;
       for (let i = 0; i < simNodes.length; i++) {
         const a = simNodes[i];
         if (typeof a.x !== "number" || typeof a.y !== "number") continue;
@@ -160,7 +212,7 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
           const ny = dy / minRy;
           const ellipDist = Math.hypot(nx, ny) || 0.01;
           if (ellipDist < 1.0) {
-            const push = (1.0 - ellipDist) * 3.0 * alpha;
+            const push = (1.0 - ellipDist) * 2.8 * alpha;
             const ux = dx / (Math.hypot(dx, dy) || 1);
             const uy = dy / (Math.hypot(dx, dy) || 1);
             a.vx = (a.vx || 0) - ux * push;
@@ -181,37 +233,20 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
     fg.d3ReheatSimulation?.();
   }, [graphData]);
 
-  const fitGraphCleanly = useCallback(() => {
-    const fg = fgRef.current;
-    if (!fg || graphData.nodes.length === 0) return;
-    if (graphData.nodes.length === 1) {
-      const n = graphData.nodes[0] as GraphNode & { x?: number; y?: number };
-      fg.centerAt(n.x || 0, n.y || 0, 350);
-      fg.zoom(1.15, 350);
-      return;
-    }
-    fg.zoomToFit(350, 95);
-    window.setTimeout(() => {
-      const currZoom = fg.zoom();
-      if (typeof currZoom === "number" && currZoom > 1.3) {
-        fg.zoom(1.3, 200);
-      }
-    }, 370);
-  }, [graphData.nodes]);
-
-  // zoomToFit with generous padding after load and after each ingest
+  // Fit after data loads or ingest focus changes
   useEffect(() => {
     if (graphData.nodes.length === 0) return;
-    const t1 = window.setTimeout(fitGraphCleanly, 350);
-    const t2 = window.setTimeout(fitGraphCleanly, 850);
+    const t1 = window.setTimeout(fitGraphCleanly, 320);
+    const t2 = window.setTimeout(fitGraphCleanly, 820);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
   }, [fitGraphCleanly, focusNodeId]);
 
-  const drawBackgroundGrid = useCallback(
+  const drawBackgroundAndComputeCollisions = useCallback(
     (ctx: CanvasRenderingContext2D, globalScale: number) => {
+      // Faint paper dot grid
       const step = 28;
       const halfW = (dims.width / globalScale) * 2;
       const halfH = (dims.height / globalScale) * 2;
@@ -222,8 +257,72 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
           ctx.fillRect(x - dotR / 2, y - dotR / 2, dotR, dotR);
         }
       }
+
+      // Determine non-priority HISTORICAL/SOURCE labels that collide with priority labels
+      const fontSize = 12 / globalScale;
+      ctx.font = `600 ${fontSize}px Inter, system-ui, sans-serif`;
+      const placed: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+      const hidden = new Set<string>();
+
+      const sorted = [...graphData.nodes].sort((a, b) => {
+        const pa = isPriorityLabelNode(a, selectedNodeId, hoveredNodeId, highlightedNodeIds)
+          ? 0
+          : 1;
+        const pb = isPriorityLabelNode(b, selectedNodeId, hoveredNodeId, highlightedNodeIds)
+          ? 0
+          : 1;
+        return pa - pb;
+      });
+
+      const boxH = 15 / globalScale;
+      for (const n of sorted) {
+        const nx = (n as GraphNode & { x?: number }).x;
+        const ny = (n as GraphNode & { y?: number }).y;
+        if (typeof nx !== "number" || typeof ny !== "number") continue;
+
+        const isPriority = isPriorityLabelNode(
+          n,
+          selectedNodeId,
+          hoveredNodeId,
+          highlightedNodeIds
+        );
+        const text = shortNodeLabel(n);
+        const textW = ctx.measureText(text).width + 8 / globalScale;
+        const radius = (n.node_type === "source" ? 6.5 : 9.5) / globalScale;
+        const labelBottom = ny + radius + 14 / globalScale;
+        const box = {
+          x1: nx - textW / 2,
+          x2: nx + textW / 2,
+          y1: labelBottom - boxH,
+          y2: labelBottom,
+        };
+
+        if (!isPriority) {
+          const collides = placed.some(
+            (p) =>
+              box.x1 < p.x2 &&
+              box.x2 > p.x1 &&
+              box.y1 < p.y2 &&
+              box.y2 > p.y1
+          );
+          if (collides) {
+            hidden.add(n.id);
+            continue;
+          }
+        }
+        placed.push(box);
+      }
+
+      hiddenLabelIdsRef.current = hidden;
     },
-    [dims.width, dims.height]
+    [
+      dims.width,
+      dims.height,
+      graphData.nodes,
+      selectedNodeId,
+      hoveredNodeId,
+      highlightedNodeIds,
+    ]
   );
 
   const drawNode = useCallback(
@@ -232,6 +331,7 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
       const isSource = node.node_type === "source";
       const color = STATUS_COLORS[node.display_status] || "#8A8F98";
       const isSelected = node.id === selectedNodeId;
+      const isHovered = node.id === hoveredNodeId;
       const isHighlighted = highlightedNodeIds.includes(node.id);
       const radius = (isSource ? 6.5 : 9.5) / globalScale;
 
@@ -245,7 +345,7 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
         ctx.stroke();
       }
 
-      if (isSelected) {
+      if (isSelected || isHovered) {
         ctx.beginPath();
         ctx.arc(node.x, node.y, radius + 4 / globalScale, 0, 2 * Math.PI);
         ctx.strokeStyle = "#C2410C";
@@ -253,7 +353,6 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
         ctx.stroke();
       }
 
-      // Filled circle with 2px white ring
       ctx.beginPath();
       if (isSource) {
         ctx.rect(node.x - radius, node.y - radius, radius * 2, radius * 2);
@@ -266,7 +365,10 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
       ctx.lineWidth = 2 / globalScale;
       ctx.stroke();
 
-      // Short label ("attribute = value") rendered at true 12px screen size with paper halo
+      if (hiddenLabelIdsRef.current.has(node.id)) {
+        return;
+      }
+
       const fontSize = 12 / globalScale;
       ctx.font = `600 ${fontSize}px Inter, system-ui, sans-serif`;
       const text = shortNodeLabel(node);
@@ -281,7 +383,7 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
       ctx.fillStyle = node.display_status === "REJECTED" ? "#991B1B" : "#1F2430";
       ctx.fillText(text, node.x, labelY);
     },
-    [selectedNodeId, highlightedNodeIds, pulseTick]
+    [selectedNodeId, hoveredNodeId, highlightedNodeIds, pulseTick]
   );
 
   const drawLinkLabel = useCallback(
@@ -318,11 +420,11 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
   return (
     <div
       data-tour="memory-graph"
-      className="paper-card relative flex h-[58vh] min-h-[520px] flex-col overflow-hidden"
+      className="paper-card flex min-h-[380px] flex-1 flex-col overflow-hidden lg:min-h-0"
     >
       {/* Top Toolbar */}
-      <div className="flex items-center justify-between border-b border-rule bg-surface px-5 py-3">
-        <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center justify-between border-b border-rule bg-surface px-4 py-2.5">
+        <div className="flex items-center gap-2.5">
           <h2 className="font-serif text-base font-semibold text-ink">
             Memory knowledge graph
           </h2>
@@ -356,37 +458,37 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
         </div>
       </div>
 
-      {/* Fixed Status Color Legend */}
-      <div className="pointer-events-none absolute left-4 top-14 z-10 flex flex-wrap gap-3 rounded-lg border border-rule bg-surface/95 px-3 py-1.5 text-[11px] text-ink shadow-sm">
-        {[
-          ["Current", "#2F7D4F"],
-          ["Historical", "#8A8F98"],
-          ["Rejected", "#B42318"],
-          ["Disputed", "#C77700"],
-          ["Needs Revalidation", "#A68A00"],
-        ].map(([label, hex]) => (
-          <span key={label} className="flex items-center gap-1.5 font-medium">
-            <span
-              className="inline-block h-2.5 w-2.5 rounded-full border border-white shadow-sm"
-              style={{ backgroundColor: hex }}
-            />
-            {label}
-          </span>
-        ))}
-      </div>
-
-      {/* Edge Legend */}
-      <div className="pointer-events-none absolute bottom-3 left-4 z-10 flex gap-3.5 rounded-lg border border-rule bg-surface/95 px-3 py-1.5 text-[11px] font-medium shadow-sm">
-        <span style={{ color: "#C2410C" }}>&rarr; supersedes</span>
-        <span style={{ color: "#475569" }}>&rarr; depends_on</span>
-        <span style={{ color: "#B42318" }}>--- conflict</span>
+      {/* Collapsed Chip Legend Bar Above Canvas (never covers nodes) */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-rule bg-surface-2/50 px-4 py-1.5 text-[11px]">
+        <div className="flex flex-wrap items-center gap-3 text-ink">
+          {[
+            ["Current", "#2F7D4F"],
+            ["Historical", "#8A8F98"],
+            ["Rejected", "#B42318"],
+            ["Disputed", "#C77700"],
+            ["Needs Revalidation", "#A68A00"],
+          ].map(([label, hex]) => (
+            <span key={label} className="flex items-center gap-1.5 font-medium">
+              <span
+                className="inline-block h-2.5 w-2.5 rounded-full border border-white shadow-sm"
+                style={{ backgroundColor: hex }}
+              />
+              {label}
+            </span>
+          ))}
+        </div>
+        <div className="flex items-center gap-3 font-medium">
+          <span style={{ color: "#C2410C" }}>&rarr; supersedes</span>
+          <span style={{ color: "#475569" }}>&rarr; depends_on</span>
+          <span style={{ color: "#B42318" }}>--- conflict</span>
+        </div>
       </div>
 
       {/* Force Graph Canvas */}
-      <div ref={containerRef} className="w-full flex-1 bg-paper">
+      <div ref={containerRef} className="min-h-0 w-full flex-1 bg-paper">
         {graphData.nodes.length === 0 ? (
-          <div className="flex h-full items-center justify-center text-xs text-ink-muted">
-            Archive is empty. Click &ldquo;Load Demo&rdquo; or &ldquo;Step Through Demo&rdquo; to populate the ledger.
+          <div className="flex h-full items-center justify-center px-4 text-center text-xs text-ink-muted">
+            Archive is empty. Click &ldquo;Load Demo&rdquo; or &ldquo;Step Through Demo&rdquo; in the top bar to populate the ledger.
           </div>
         ) : (
           <ForceGraph2D
@@ -395,7 +497,7 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
             height={dims.height}
             graphData={graphData}
             backgroundColor="#F6F1E7"
-            onRenderFramePre={drawBackgroundGrid}
+            onRenderFramePre={drawBackgroundAndComputeCollisions}
             nodeRelSize={10}
             nodeLabel={(nodeObj) => {
               const n = nodeObj as GraphNode;
@@ -420,6 +522,10 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
               ctx.beginPath();
               ctx.arc(node.x, node.y, 14, 0, 2 * Math.PI);
               ctx.fill();
+            }}
+            onNodeHover={(nodeObj) => {
+              const n = nodeObj as GraphNode | null;
+              setHoveredNodeId(n ? n.id : null);
             }}
             linkColor={(l) => EDGE_COLORS[(l as GraphEdge).type] || "#6B6F7A"}
             linkWidth={(l) => ((l as GraphEdge).type === "conflicts_with" ? 2.2 : 1.7)}
