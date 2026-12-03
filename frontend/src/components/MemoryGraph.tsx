@@ -65,6 +65,12 @@ function isPriorityLabelNode(
   );
 }
 
+type CurvedEdge = GraphEdge & {
+  source: string;
+  target: string;
+  _curve: number;
+};
+
 export const MemoryGraph: React.FC<MemoryGraphProps> = ({
   graph,
   selectedNodeId,
@@ -82,17 +88,40 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const hiddenLabelIdsRef = useRef<Set<string>>(new Set());
 
-  const graphData = useMemo(
-    () => ({
+  const graphData = useMemo(() => {
+    const rawLinks = graph.edges.map((e) => ({
+      ...e,
+      source: typeof e.source === "string" ? e.source : e.source.id,
+      target: typeof e.target === "string" ? e.target : e.target.id,
+    }));
+
+    // Assign distinct signed curvatures when multiple edges overlap between the same node pair
+    const pairCounts = new Map<string, number>();
+    for (const l of rawLinks) {
+      const pairKey = [l.source, l.target].sort().join("::");
+      pairCounts.set(pairKey, (pairCounts.get(pairKey) || 0) + 1);
+    }
+    const pairSeen = new Map<string, number>();
+    const curvedLinks: CurvedEdge[] = rawLinks.map((l) => {
+      const pairKey = [l.source, l.target].sort().join("::");
+      const total = pairCounts.get(pairKey) || 1;
+      const idx = pairSeen.get(pairKey) || 0;
+      pairSeen.set(pairKey, idx + 1);
+      let curve = 0.14;
+      if (total > 1) {
+        const offsets = [0.28, -0.28, 0.48, -0.48];
+        curve = offsets[idx % offsets.length];
+        // Flip sign if edge direction is reversed relative to sorted pair so curves fan out
+        if (l.source > l.target) curve = -curve;
+      }
+      return { ...l, _curve: curve };
+    });
+
+    return {
       nodes: graph.nodes.map((n) => ({ ...n })),
-      links: graph.edges.map((e) => ({
-        ...e,
-        source: typeof e.source === "string" ? e.source : e.source.id,
-        target: typeof e.target === "string" ? e.target : e.target.id,
-      })),
-    }),
-    [graph]
-  );
+      links: curvedLinks,
+    };
+  }, [graph]);
 
   const fitGraphCleanly = useCallback(() => {
     const fg = fgRef.current;
@@ -100,14 +129,14 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
     if (graphData.nodes.length === 1) {
       const n = graphData.nodes[0] as GraphNode & { x?: number; y?: number };
       fg.centerAt(n.x || 0, n.y || 0, 320);
-      fg.zoom(1.15, 320);
+      fg.zoom(1.75, 320);
       return;
     }
-    fg.zoomToFit(320, 70);
+    fg.zoomToFit(320, 75);
     window.setTimeout(() => {
       const currZoom = fg.zoom();
-      if (typeof currZoom === "number" && currZoom > 1.3) {
-        fg.zoom(1.3, 180);
+      if (typeof currZoom === "number" && currZoom > 2.15) {
+        fg.zoom(2.15, 180);
       }
     }, 340);
   }, [graphData.nodes]);
@@ -129,12 +158,17 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  // Re-fit when container dimensions or timeline expansion state change
   useEffect(() => {
     if (graphData.nodes.length === 0) return;
     const t = window.setTimeout(fitGraphCleanly, 180);
     return () => window.clearTimeout(t);
-  }, [dims.width, dims.height, timelineExpanded, fitGraphCleanly, graphData.nodes.length]);
+  }, [
+    dims.width,
+    dims.height,
+    timelineExpanded,
+    fitGraphCleanly,
+    graphData.nodes.length,
+  ]);
 
   useEffect(() => {
     if (highlightedNodeIds.length === 0) return;
@@ -144,7 +178,8 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
     return () => window.clearInterval(id);
   }, [highlightedNodeIds]);
 
-  // Cluster same-subject nodes gently, prevent label overlap, and cap distance from center
+  // Spacious force layout: wider charge & links, subject clustering with cluster separation,
+  // label-width-aware collision avoidance, and radial cap from center
   useEffect(() => {
     const fg = fgRef.current;
     if (!fg) return;
@@ -152,22 +187,25 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
     const charge = fg.d3Force("charge") as
       | { strength?: (s: number) => void }
       | undefined;
-    if (charge?.strength) charge.strength(-300);
+    if (charge?.strength) charge.strength(-480);
 
     const link = fg.d3Force("link") as
       | { distance?: (d: number) => void }
       | undefined;
-    if (link?.distance) link.distance(92);
+    if (link?.distance) link.distance(130);
 
     type SimNode = GraphNode & { x?: number; y?: number; vx?: number; vy?: number };
     let simNodes: SimNode[] = [];
-    const maxRadiusFromCenter = 195;
-    const clusterAndCenterForce = (alpha: number) => {
+    const maxRadiusFromCenter = 310;
+
+    const clusterAndCollideForce = (alpha: number) => {
       const centroids = new Map<string, { x: number; y: number; count: number }>();
+
       for (const n of simNodes) {
         if (typeof n.x !== "number" || typeof n.y !== "number") continue;
-        n.vx = (n.vx || 0) - n.x * 0.12 * alpha;
-        n.vy = (n.vy || 0) - n.y * 0.12 * alpha;
+        // Gentle center pull so disconnected clusters don't drift away
+        n.vx = (n.vx || 0) - n.x * 0.085 * alpha;
+        n.vy = (n.vy || 0) - n.y * 0.085 * alpha;
 
         const distFromCenter = Math.hypot(n.x, n.y);
         if (distFromCenter > maxRadiusFromCenter) {
@@ -186,6 +224,7 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
         centroids.set(subj, entry);
       }
 
+      // 1) Pull nodes of the same subject softly toward their subject centroid
       for (const n of simNodes) {
         if (typeof n.x !== "number" || typeof n.y !== "number") continue;
         const subj = (n.subject || "source").toLowerCase();
@@ -193,28 +232,64 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
         if (c && c.count > 1) {
           const cx = c.x / c.count;
           const cy = c.y / c.count;
-          n.vx = (n.vx || 0) + (cx - n.x) * 0.11 * alpha;
-          n.vy = (n.vy || 0) + (cy - n.y) * 0.11 * alpha;
+          n.vx = (n.vx || 0) + (cx - n.x) * 0.08 * alpha;
+          n.vy = (n.vy || 0) + (cy - n.y) * 0.08 * alpha;
         }
       }
 
-      const minRx = 112;
-      const minRy = 56;
+      // 2) Keep distinct subject clusters visibly separated
+      const subjKeys = Array.from(centroids.keys());
+      for (let i = 0; i < subjKeys.length; i++) {
+        for (let j = i + 1; j < subjKeys.length; j++) {
+          const cA = centroids.get(subjKeys[i])!;
+          const cB = centroids.get(subjKeys[j])!;
+          const ax = cA.x / cA.count;
+          const ay = cA.y / cA.count;
+          const bx = cB.x / cB.count;
+          const by = cB.y / cB.count;
+          const dx = bx - ax;
+          const dy = by - ay;
+          const dist = Math.hypot(dx, dy) || 1;
+          const minClusterSep = 200;
+          if (dist < minClusterSep) {
+            const push = ((minClusterSep - dist) / minClusterSep) * 2.2 * alpha;
+            const ux = dx / dist;
+            const uy = dy / dist;
+            for (const n of simNodes) {
+              const s = (n.subject || "source").toLowerCase();
+              if (s === subjKeys[i]) {
+                n.vx = (n.vx || 0) - ux * push;
+                n.vy = (n.vy || 0) - uy * push;
+              } else if (s === subjKeys[j]) {
+                n.vx = (n.vx || 0) + ux * push;
+                n.vy = (n.vy || 0) + uy * push;
+              }
+            }
+          }
+        }
+      }
+
+      // 3) Label-width-aware pairwise collision radius so labels never overlap
       for (let i = 0; i < simNodes.length; i++) {
         const a = simNodes[i];
         if (typeof a.x !== "number" || typeof a.y !== "number") continue;
+        const wA = Math.max(95, shortNodeLabel(a).length * 7.2 + 24);
         for (let j = i + 1; j < simNodes.length; j++) {
           const b = simNodes[j];
           if (typeof b.x !== "number" || typeof b.y !== "number") continue;
+          const wB = Math.max(95, shortNodeLabel(b).length * 7.2 + 24);
+          const minRx = (wA + wB) * 0.56;
+          const minRy = 64;
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const nx = dx / minRx;
           const ny = dy / minRy;
           const ellipDist = Math.hypot(nx, ny) || 0.01;
           if (ellipDist < 1.0) {
-            const push = (1.0 - ellipDist) * 2.8 * alpha;
-            const ux = dx / (Math.hypot(dx, dy) || 1);
-            const uy = dy / (Math.hypot(dx, dy) || 1);
+            const push = (1.0 - ellipDist) * 4.2 * alpha;
+            const dist = Math.hypot(dx, dy) || 1;
+            const ux = dx / dist;
+            const uy = dy / dist;
             a.vx = (a.vx || 0) - ux * push;
             a.vy = (a.vy || 0) - uy * push;
             b.vx = (b.vx || 0) + ux * push;
@@ -223,21 +298,20 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
         }
       }
     };
-    (clusterAndCenterForce as unknown as { initialize: (n: SimNode[]) => void }).initialize = (
-      nodes: SimNode[]
-    ) => {
+    (
+      clusterAndCollideForce as unknown as { initialize: (n: SimNode[]) => void }
+    ).initialize = (nodes: SimNode[]) => {
       simNodes = nodes;
     };
 
-    fg.d3Force("subjectCluster", clusterAndCenterForce as unknown as never);
+    fg.d3Force("subjectCluster", clusterAndCollideForce as unknown as never);
     fg.d3ReheatSimulation?.();
   }, [graphData]);
 
-  // Fit after data loads or ingest focus changes
   useEffect(() => {
     if (graphData.nodes.length === 0) return;
-    const t1 = window.setTimeout(fitGraphCleanly, 320);
-    const t2 = window.setTimeout(fitGraphCleanly, 820);
+    const t1 = window.setTimeout(fitGraphCleanly, 340);
+    const t2 = window.setTimeout(fitGraphCleanly, 880);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -258,23 +332,32 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
         }
       }
 
-      // Determine non-priority HISTORICAL/SOURCE labels that collide with priority labels
       const fontSize = 12 / globalScale;
       ctx.font = `600 ${fontSize}px Inter, system-ui, sans-serif`;
       const placed: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
       const hidden = new Set<string>();
 
       const sorted = [...graphData.nodes].sort((a, b) => {
-        const pa = isPriorityLabelNode(a, selectedNodeId, hoveredNodeId, highlightedNodeIds)
+        const pa = isPriorityLabelNode(
+          a,
+          selectedNodeId,
+          hoveredNodeId,
+          highlightedNodeIds
+        )
           ? 0
           : 1;
-        const pb = isPriorityLabelNode(b, selectedNodeId, hoveredNodeId, highlightedNodeIds)
+        const pb = isPriorityLabelNode(
+          b,
+          selectedNodeId,
+          hoveredNodeId,
+          highlightedNodeIds
+        )
           ? 0
           : 1;
         return pa - pb;
       });
 
-      const boxH = 15 / globalScale;
+      const boxH = 16 / globalScale;
       for (const n of sorted) {
         const nx = (n as GraphNode & { x?: number }).x;
         const ny = (n as GraphNode & { y?: number }).y;
@@ -287,9 +370,9 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
           highlightedNodeIds
         );
         const text = shortNodeLabel(n);
-        const textW = ctx.measureText(text).width + 8 / globalScale;
+        const textW = ctx.measureText(text).width + 10 / globalScale;
         const radius = (n.node_type === "source" ? 6.5 : 9.5) / globalScale;
-        const labelBottom = ny + radius + 14 / globalScale;
+        const labelBottom = ny + radius + 15 / globalScale;
         const box = {
           x1: nx - textW / 2,
           x2: nx + textW / 2,
@@ -388,7 +471,7 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
 
   const drawLinkLabel = useCallback(
     (linkObj: object, ctx: CanvasRenderingContext2D, globalScale: number) => {
-      const link = linkObj as GraphEdge & {
+      const link = linkObj as CurvedEdge & {
         source: { x: number; y: number };
         target: { x: number; y: number };
       };
@@ -400,8 +483,12 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
       ) {
         return;
       }
-      const midX = (link.source.x + link.target.x) / 2;
-      const midY = (link.source.y + link.target.y) / 2;
+      const dx = link.target.x - link.source.x;
+      const dy = link.target.y - link.source.y;
+      const curve = link._curve ?? 0.14;
+      // Offset midpoint perpendicular to edge along quadratic Bezier curve
+      const midX = (link.source.x + link.target.x) / 2 - dy * (curve * 0.5);
+      const midY = (link.source.y + link.target.y) / 2 + dx * (curve * 0.5);
       const fontSize = 10 / globalScale;
       ctx.font = `500 ${fontSize}px Inter, system-ui, sans-serif`;
       ctx.textAlign = "center";
@@ -458,7 +545,7 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
         </div>
       </div>
 
-      {/* Collapsed Chip Legend Bar Above Canvas (never covers nodes) */}
+      {/* Collapsed Chip Legend Bar Above Canvas */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-rule bg-surface-2/50 px-4 py-1.5 text-[11px]">
         <div className="flex flex-wrap items-center gap-3 text-ink">
           {[
@@ -536,7 +623,7 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
               (l as GraphEdge).type === "conflicts_with" ? 0 : 6
             }
             linkDirectionalArrowRelPos={0.84}
-            linkCurvature={0.14}
+            linkCurvature={(l) => (l as CurvedEdge)._curve ?? 0.14}
             linkCanvasObjectMode={() => "after"}
             linkCanvasObject={drawLinkLabel}
             onNodeClick={(nodeObj) => {
@@ -546,9 +633,9 @@ export const MemoryGraph: React.FC<MemoryGraphProps> = ({
               }
             }}
             minZoom={0.45}
-            maxZoom={1.55}
+            maxZoom={2.2}
             onEngineStop={fitGraphCleanly}
-            cooldownTicks={90}
+            cooldownTicks={110}
           />
         )}
       </div>

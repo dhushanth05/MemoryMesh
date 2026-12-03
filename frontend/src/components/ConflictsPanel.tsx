@@ -39,14 +39,14 @@ export const ConflictsPanel: React.FC<ConflictsPanelProps> = ({
   );
 
   return (
-    <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-0.5">
+    <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
       {/* Accordion 1: Conflicts & Review */}
-      <div data-tour="conflicts-panel" className="paper-card overflow-hidden">
+      <div data-tour="conflicts-panel" className="paper-card flex min-h-0 flex-col overflow-hidden">
         <button
           type="button"
           onClick={onToggleConflicts}
           aria-expanded={conflictsExpanded}
-          className="flex w-full items-center justify-between px-4 py-2.5 text-left transition hover:bg-surface-2/50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-accent/40"
+          className="flex w-full shrink-0 items-center justify-between px-4 py-2.5 text-left transition hover:bg-surface-2/50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-accent/40"
         >
           <span className="flex items-center gap-2 font-serif text-sm font-semibold text-ink">
             {conflictsExpanded ? (
@@ -69,7 +69,7 @@ export const ConflictsPanel: React.FC<ConflictsPanelProps> = ({
         </button>
 
         {conflictsExpanded && (
-          <div className="border-t border-rule px-4 py-3">
+          <div className="max-h-44 overflow-y-auto border-t border-rule px-4 py-2.5 lg:max-h-[16vh]">
             {unresolved.length === 0 ? (
               <div className="flex items-center gap-2 rounded-md border border-rule bg-surface-2/60 p-2.5 text-xs text-ink-muted">
                 <CheckCircle2 className="h-4 w-4 text-status-current" />
@@ -155,12 +155,12 @@ export const ConflictsPanel: React.FC<ConflictsPanelProps> = ({
       </div>
 
       {/* Accordion 2: Needs Re-validation */}
-      <div className="paper-card overflow-hidden">
+      <div className="paper-card flex min-h-0 flex-col overflow-hidden">
         <button
           type="button"
           onClick={onToggleReval}
           aria-expanded={revalExpanded}
-          className="flex w-full items-center justify-between px-4 py-2.5 text-left transition hover:bg-surface-2/50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-accent/40"
+          className="flex w-full shrink-0 items-center justify-between px-4 py-2.5 text-left transition hover:bg-surface-2/50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-accent/40"
         >
           <span className="flex items-center gap-2 font-serif text-sm font-semibold text-ink">
             {revalExpanded ? (
@@ -177,7 +177,7 @@ export const ConflictsPanel: React.FC<ConflictsPanelProps> = ({
         </button>
 
         {revalExpanded && (
-          <div className="border-t border-rule px-4 py-3">
+          <div className="max-h-40 overflow-y-auto border-t border-rule px-4 py-2.5 lg:max-h-[15vh]">
             {needsReval.length === 0 ? (
               <div className="text-xs text-ink-muted">
                 No dependent memories flagged.

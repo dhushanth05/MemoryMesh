@@ -241,6 +241,7 @@ export default function App() {
     setBusy(true);
     setErrorMsg(null);
     setAsOfDate(null);
+    setTimelineExpanded(false);
     setSelectedMemoryId(null);
     setProvenanceDetail(null);
     try {

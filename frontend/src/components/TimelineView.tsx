@@ -118,7 +118,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       }`}
     >
       {/* Slim Single-Row Header / Controls Bar (56px collapsed, offset on right for floating launcher) */}
-      <div className="mx-auto flex w-full max-w-[1920px] flex-wrap items-center justify-between gap-2.5 lg:flex-nowrap lg:pr-[275px]">
+      <div className="mx-auto flex w-full max-w-[1920px] flex-wrap items-center justify-between gap-2.5 lg:flex-nowrap lg:pr-[295px]">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -190,7 +190,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
       {/* Expanded Validity Bars Area (Internal Scroll) */}
       {expanded && (
-        <div className="mx-auto mt-2.5 flex min-h-0 w-full max-w-[1920px] flex-1 flex-col lg:pr-[275px]">
+        <div className="mx-auto mt-2.5 flex min-h-0 w-full max-w-[1920px] flex-1 flex-col lg:pr-[295px]">
           {ticks.length > 0 && (
             <div className="relative mb-2 h-5 shrink-0 border-b border-rule">
               {ticks.map((tk, i) => (
