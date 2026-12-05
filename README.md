@@ -27,7 +27,6 @@
 - [Project Structure](#11-project-structure)
 - [Design Decisions](#12-design-decisions)
 - [Limitations and Future Work](#13-limitations-and-future-work)
-- [Team and Links](#14-team-and-links)
 - [License and Acknowledgements](#15-license-and-acknowledgements)
 
 ---
@@ -274,14 +273,6 @@ Verified output: **`18 passed in 0.73s`** across 6 test modules:
 
 ---
 
-## 14. Team and Links
-- **Team Name:** `[ADD TEAM NAME]`
-- **Members:** `[ADD MEMBER NAMES]`
-- **College:** `[ADD COLLEGE NAME]`
-- **Demo Video:** `[ADD LINK]`
-- **Presentation Slides:** `[ADD LINK]`
 
----
-
-## 15. License and Acknowledgements
+## 14. License and Acknowledgements
 Licensed under the [MIT License](LICENSE). Built with FastAPI, Pydantic v2, NetworkX, SQLite, React, Vite, Tailwind CSS, and `react-force-graph-2d`.
